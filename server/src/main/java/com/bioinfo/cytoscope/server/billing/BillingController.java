@@ -3,7 +3,6 @@ package com.bioinfo.cytoscope.server.billing;
 import com.bioinfo.cytoscope.server.HttpError;
 import com.bioinfo.cytoscope.server.JsonHandler;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +15,7 @@ import java.util.Objects;
  *   <li>{@code POST /api/billing/checkout}: starts Stripe Checkout and mints an access code;
  *   <li>{@code GET /api/billing/pay}: same, then redirects the browser to Stripe Checkout;
  *   <li>{@code GET /api/billing/accounts/{code}}: returns the credit balance;
- *   <li>{@code POST /api/billing/stripe/webhook}: applies Stripe events.
+ *   <li>{@code POST /api/billing/stripe/webhook}: applies the events Stripe signed.
  * </ul>
  */
 public final class BillingController extends JsonHandler {
@@ -85,7 +84,7 @@ public final class BillingController extends JsonHandler {
                 if (raw.length > 2 * 1024 * 1024) {
                     throw new HttpError(413, "Webhook body too large");
                 }
-                yield billing.handleStripeEvent(new String(raw, StandardCharsets.UTF_8));
+                yield billing.handleStripeWebhook(raw, request.header(StripeSignature.HEADER));
             }
             default -> throw notFound(request);
         };

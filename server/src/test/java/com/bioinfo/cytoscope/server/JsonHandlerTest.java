@@ -61,6 +61,11 @@ class JsonHandlerTest {
         assertEquals("1", params.param("x", "d"));
         assertEquals("d", params.param("y", "d"));
         assertEquals("d", params.param("z", "d"));
+        assertEquals("", params.header("Stripe-Signature"));
+        JsonHandler.Request signed = new JsonHandler.Request("POST", List.of(), Map.of(),
+                Map.of("stripe-signature", "t=1,v1=ab"), new ByteArrayInputStream(new byte[0]));
+        assertEquals("t=1,v1=ab", signed.header("Stripe-Signature"));
+        assertEquals("", signed.header("Content-Type"));
     }
 
     @Test

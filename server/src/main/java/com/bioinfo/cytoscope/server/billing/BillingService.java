@@ -4,13 +4,20 @@ import com.bioinfo.cytoscope.fcs.FcsSample;
 import com.bioinfo.cytoscope.server.HttpError;
 import com.bioinfo.cytoscope.server.Json;
 import com.bioinfo.cytoscope.server.workspace.Workspace;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.UnaryOperator;
+import java.util.logging.Logger;
 
 /**
  * Credits and Stripe Checkout for CytoScope: free trial of
@@ -18,49 +25,98 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class BillingService {
 
+    /** Name of the file of applied Stripe event ids, kept next to the credits file. */
+    static final String EVENTS_FILE = "stripe-events.json";
+
+    private static final Logger LOG = Logger.getLogger(BillingService.class.getName());
+
+    /** Checkout payment states for which the buyer owes nothing more for the first period. */
+    private static final Set<String> SETTLED = Set.of("paid", "no_payment_required");
+
     private final CreditBook book;
     private final StripeClient stripe;
     private final PriceCatalog prices;
+    private final StripeSignature signature;
+    private final ProcessedEvents events;
+    private final ReentrantLock webhooks = new ReentrantLock();
     private final ConcurrentHashMap<String, AtomicInteger> trialUploads =
             new ConcurrentHashMap<>();
+
+    /**
+     * Creates a service that refuses every Stripe webhook, for lack of a signing secret.
+     *
+     * @param book ledger of access codes
+     * @param stripe Stripe client; may be {@link StripeClient#disabled()}
+     */
+    public BillingService(CreditBook book, StripeClient stripe) {
+        this(book, stripe, null);
+    }
 
     /**
      * Creates the service.
      *
      * @param book ledger of access codes
      * @param stripe Stripe client; may be {@link StripeClient#disabled()}
+     * @param webhookSecret signing secret of the Stripe webhook endpoint; null or blank to
+     *     refuse every webhook
      */
-    public BillingService(CreditBook book, StripeClient stripe) {
-        this(book, stripe, PriceCatalog.cad());
+    public BillingService(CreditBook book, StripeClient stripe, String webhookSecret) {
+        this(book, stripe, PriceCatalog.cad(),
+                new StripeSignature(webhookSecret, Clock.systemUTC()),
+                new ProcessedEvents(null, Clock.systemUTC()));
     }
 
     /**
-     * Creates the service with an explicit price catalog.
+     * Creates the service with an explicit price catalog, signature check and event record.
      *
      * @param book ledger of access codes
      * @param stripe Stripe client
      * @param prices Stripe price ids
+     * @param signature check of the webhook signatures
+     * @param events ids of the webhook events already applied
      */
-    public BillingService(CreditBook book, StripeClient stripe, PriceCatalog prices) {
+    BillingService(CreditBook book, StripeClient stripe, PriceCatalog prices,
+                   StripeSignature signature, ProcessedEvents events) {
         this.book = Objects.requireNonNull(book, "book");
         this.stripe = Objects.requireNonNull(stripe, "stripe");
         this.prices = Objects.requireNonNull(prices, "prices");
+        this.signature = Objects.requireNonNull(signature, "signature");
+        this.events = Objects.requireNonNull(events, "events");
     }
 
     /**
-     * Builds a service from environment variables ({@code STRIPE_SECRET_KEY},
-     * {@code CYTOSCOPE_CREDITS_FILE}).
+     * Builds a service from environment variables: {@code STRIPE_SECRET_KEY},
+     * {@code STRIPE_WEBHOOK_SECRET} (without it every Stripe webhook is refused) and
+     * {@code CYTOSCOPE_CREDITS_FILE}.
      *
      * @return the service
      */
     public static BillingService fromEnvironment() {
-        StripeClient client = StripeClient.fromSecret(System.getenv("STRIPE_SECRET_KEY"))
-                .orElseGet(StripeClient::disabled);
-        String creditsFile = System.getenv("CYTOSCOPE_CREDITS_FILE");
-        CreditBook book = creditsFile == null || creditsFile.isBlank()
-                ? new CreditBook()
-                : new CreditBook(Path.of(creditsFile.strip()));
-        return new BillingService(book, client);
+        return fromSettings(System::getenv);
+    }
+
+    /**
+     * Builds a service from named settings; see {@link #fromEnvironment()}.
+     *
+     * @param settings returns the value of a setting, or null when it is not set
+     * @return the service
+     */
+    static BillingService fromSettings(UnaryOperator<String> settings) {
+        Optional<StripeClient> client =
+                StripeClient.fromSecret(settings.apply("STRIPE_SECRET_KEY"));
+        Clock clock = Clock.systemUTC();
+        StripeSignature signature = new StripeSignature(settings.apply("STRIPE_WEBHOOK_SECRET"),
+                clock);
+        if (client.isPresent() && !signature.configured()) {
+            LOG.warning("STRIPE_WEBHOOK_SECRET is not set: every Stripe webhook is refused, so "
+                    + "no payment grants credits");
+        }
+        String creditsFile = settings.apply("CYTOSCOPE_CREDITS_FILE");
+        boolean inMemory = creditsFile == null || creditsFile.isBlank();
+        Path store = inMemory ? null : Path.of(creditsFile.strip());
+        return new BillingService(new CreditBook(store),
+                client.orElseGet(StripeClient::disabled), PriceCatalog.cad(), signature,
+                new ProcessedEvents(inMemory ? null : store.resolveSibling(EVENTS_FILE), clock));
     }
 
     /**
@@ -75,11 +131,12 @@ public final class BillingService {
     /**
      * Starts Checkout for a Stripe price and returns the URL plus a new access code.
      *
-     * @param priceId Stripe price id
+     * @param priceId Stripe price id; must be one of the subscription prices of the catalog
      * @param email optional buyer email
      * @param successUrl success redirect
      * @param cancelUrl cancel redirect
      * @return access code and Checkout URL
+     * @throws IllegalArgumentException if the price is not in the catalog
      * @throws IOException if Stripe fails
      */
     public CheckoutStart startCheckout(String priceId, String email, String successUrl,
@@ -87,6 +144,9 @@ public final class BillingService {
         requireNonBlank(priceId, "priceId");
         requireNonBlank(successUrl, "successUrl");
         requireNonBlank(cancelUrl, "cancelUrl");
+        if (!prices.contains(priceId)) {
+            throw new IllegalArgumentException("Unknown price");
+        }
         AccessAccount pending = book.createPending(email == null ? "" : email);
         String url = stripe.createCheckoutSession(priceId, pending.accessCode(), email,
                 successUrl, cancelUrl);
@@ -127,22 +187,60 @@ public final class BillingService {
     }
 
     /**
-     * Applies a Stripe webhook JSON payload (Checkout completed or subscription deleted).
+     * Applies a Stripe webhook (Checkout paid, invoice paid or subscription deleted), once its
+     * signature is verified. An event already applied is acknowledged without any change.
      *
-     * @param payload webhook body
+     * @param payload webhook body, exactly as received
+     * @param signatureHeader value of the {@code Stripe-Signature} header; may be blank
      * @return a short status for the HTTP response
+     * @throws HttpError 503 when no signing secret is configured, 400 when the signature is
+     *     missing, wrong or too old, or when the event is malformed
      * @throws IOException if price metadata cannot be loaded
      */
-    public Map<String, Object> handleStripeEvent(String payload) throws IOException {
-        JsonNode root = Json.mapper().readTree(payload);
+    public Map<String, Object> handleStripeWebhook(byte[] payload, String signatureHeader)
+            throws IOException {
+        signature.verify(signatureHeader, payload);
+        JsonNode root;
+        try {
+            root = Json.mapper().readTree(payload);
+        } catch (JsonProcessingException e) {
+            throw new HttpError(400, "Stripe event is not valid JSON");
+        }
         String type = root.path("type").asText("");
+        String eventId = root.path("id").asText("");
         JsonNode object = root.path("data").path("object");
         return switch (type) {
-            case "checkout.session.completed" -> onCheckoutCompleted(object);
-            case "customer.subscription.deleted" -> onSubscriptionDeleted(object);
-            case "invoice.paid" -> onInvoicePaid(object);
+            case "checkout.session.completed", "checkout.session.async_payment_succeeded" ->
+                    once(eventId, () -> onCheckoutCompleted(object));
+            case "customer.subscription.deleted" ->
+                    once(eventId, () -> onSubscriptionDeleted(object));
+            case "invoice.paid" -> once(eventId, () -> onInvoicePaid(object));
             default -> Map.of("ignored", type.isEmpty() ? "unknown" : type);
         };
+    }
+
+    /** Applies an event unless its id was already applied; one event at a time. */
+    private Map<String, Object> once(String eventId, EventHandler handler) throws IOException {
+        if (eventId.isBlank()) {
+            throw new HttpError(400, "Stripe event has no id");
+        }
+        webhooks.lock();
+        try {
+            if (events.contains(eventId)) {
+                return Map.of("duplicate", true, "eventId", eventId);
+            }
+            Map<String, Object> result = handler.apply();
+            events.add(eventId);
+            return result;
+        } finally {
+            webhooks.unlock();
+        }
+    }
+
+    /** The change an event makes to the credit book. */
+    @FunctionalInterface
+    private interface EventHandler {
+        Map<String, Object> apply() throws IOException;
     }
 
     /**
@@ -172,6 +270,10 @@ public final class BillingService {
     }
 
     private Map<String, Object> onCheckoutCompleted(JsonNode session) throws IOException {
+        if (!SETTLED.contains(session.path("payment_status").asText(""))) {
+            // A delayed payment method: checkout.session.async_payment_succeeded follows.
+            return Map.of("ignored", "checkout-not-paid");
+        }
         String accessCode = firstNonBlank(
                 session.path("client_reference_id").asText(""),
                 session.path("metadata").path("access_code").asText(""));

@@ -60,6 +60,16 @@ mvn -B -q -pl server dependency:copy-dependencies \
   -DincludeScope=runtime -DoutputDirectory="$APP/lib"
 cp server/target/cytoscope-server-*.jar "$APP/lib/"
 
+# The service may only write here (ReadWritePaths below), and does not start if it is missing.
+mkdir -p /var/lib/cytoscope
+chown cytoscope: /var/lib/cytoscope
+chmod 750 /var/lib/cytoscope
+
+if ! grep -qs '^STRIPE_WEBHOOK_SECRET=.' /etc/cytoscope/stripe.env; then
+  echo "Warning: STRIPE_WEBHOOK_SECRET is not set in /etc/cytoscope/stripe.env:" \
+    "every Stripe webhook will be refused and no payment will grant credits." >&2
+fi
+
 cat > /etc/systemd/system/cytoscope.service <<EOF
 [Unit]
 Description=CytoScope REST API
@@ -73,8 +83,11 @@ Environment=CYTOSCOPE_CREDITS_FILE=/var/lib/cytoscope/credits.json
 EnvironmentFile=-/etc/cytoscope/stripe.env
 # The FCS files of the visitors stay in memory for 30 minutes; -Xmx still leaves room for the
 # system, Caddy and the other applications of the server.
-# Optional Stripe keys in /etc/cytoscope/stripe.env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.
-# Paid credit balances are stored in CYTOSCOPE_CREDITS_FILE (survives restarts).
+# Stripe keys in /etc/cytoscope/stripe.env, one NAME=value per line: STRIPE_SECRET_KEY, and
+# STRIPE_WEBHOOK_SECRET (signing secret of the webhook endpoint, whsec_...). Without
+# STRIPE_WEBHOOK_SECRET every Stripe webhook is refused and no payment grants credits.
+# Paid credit balances are stored in CYTOSCOPE_CREDITS_FILE (survives restarts), and the ids of
+# the Stripe events already applied next to it.
 ExecStart=/usr/bin/java -Xms128m -Xmx768m -Djava.awt.headless=true \\
     -cp "$APP/lib/*" com.bioinfo.cytoscope.server.ApiServer
 Restart=always

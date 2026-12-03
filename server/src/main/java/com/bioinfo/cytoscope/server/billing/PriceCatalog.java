@@ -58,6 +58,21 @@ public final class PriceCatalog {
         return id.asText();
     }
 
+    /**
+     * Tells whether a Stripe price id is one of the subscription prices of the catalog.
+     *
+     * @param priceId Stripe price id; may be null
+     * @return true when the catalog lists it
+     */
+    public boolean contains(String priceId) {
+        for (JsonNode id : prices) {
+            if (id.asText().equals(priceId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String require(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(name + " is required");
