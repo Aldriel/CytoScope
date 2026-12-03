@@ -8,6 +8,11 @@ import com.bioinfo.cytoscope.fcs.FcsReader;
 import com.bioinfo.cytoscope.fcs.FcsSample;
 import com.bioinfo.cytoscope.fcs.FcsWriter;
 import com.bioinfo.cytoscope.server.api.PlotView;
+import com.bioinfo.cytoscope.server.billing.BillingService;
+import com.bioinfo.cytoscope.server.billing.CreditBook;
+import com.bioinfo.cytoscope.server.billing.PriceCatalog;
+import com.bioinfo.cytoscope.server.billing.StripeClient;
+import com.bioinfo.cytoscope.server.billing.StripeSignature;
 import com.bioinfo.cytoscope.server.workspace.WorkspaceRegistry;
 import com.bioinfo.cytoscope.service.CytoService;
 import com.bioinfo.cytoscope.service.Example;
@@ -23,6 +28,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -36,13 +42,29 @@ import org.junit.jupiter.api.TestInstance;
 class ApiServerTest {
 
     private static final HttpClient CLIENT = HttpClient.newHttpClient();
+    private static final String WEBHOOK_SECRET = "whsec_test_signing_secret";
 
     private HttpServer server;
     private String base;
 
     @BeforeAll
     void start() throws IOException {
-        server = ApiServer.create("127.0.0.1", 0, new CytoService(8), new WorkspaceRegistry());
+        BillingService billing = new BillingService(new CreditBook(), new StripeClient() {
+            @Override
+            public String createCheckoutSession(String priceId, String accessCode,
+                                                String customerEmail, String successUrl,
+                                                String cancelUrl) {
+                return "https://checkout.test/session/" + accessCode;
+            }
+
+            @Override
+            public java.util.Map<String, String> priceMetadata(String priceId) {
+                return java.util.Map.of("credits_monthly", "500", "plan", "individual",
+                        "level", "basic");
+            }
+        }, WEBHOOK_SECRET);
+        server = ApiServer.create("127.0.0.1", 0, new CytoService(8), new WorkspaceRegistry(),
+                billing);
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
     }
@@ -52,12 +74,33 @@ class ApiServerTest {
         server.stop(0);
     }
 
+    @Test
+    void startsWithAnExplicitPortArgument() throws Exception {
+        HttpServer ephemeral = ApiServer.start("0");
+        try {
+            assertTrue(ephemeral.getAddress().getPort() > 0);
+        } finally {
+            ephemeral.stop(0);
+        }
+    }
+
     private HttpResponse<String> send(String method, String path, String body) throws Exception {
         HttpRequest.BodyPublisher publisher = body == null ? BodyPublishers.noBody()
                 : BodyPublishers.ofString(body, StandardCharsets.UTF_8);
         return CLIENT.send(HttpRequest.newBuilder(URI.create(base + path))
                 .header("Content-Type", "application/json").method(method, publisher).build(),
                 BodyHandlers.ofString());
+    }
+
+    /** Posts an event to the Stripe webhook, signed now with {@code secret}. */
+    private HttpResponse<String> stripe(String secret, String event) throws Exception {
+        byte[] body = event.getBytes(StandardCharsets.UTF_8);
+        return CLIENT.send(HttpRequest.newBuilder(URI.create(base
+                        + "/api/billing/stripe/webhook"))
+                .header("Content-Type", "application/json")
+                .header("Stripe-Signature", StripeSignature.header(secret,
+                        Instant.now().getEpochSecond(), body))
+                .POST(BodyPublishers.ofByteArray(body)).build(), BodyHandlers.ofString());
     }
 
     private HttpResponse<byte[]> sendForBytes(String method, String path, String body)
@@ -109,6 +152,74 @@ class ApiServerTest {
         assertEquals(204, options.statusCode());
         assertTrue(options.headers().firstValue("Access-Control-Allow-Methods").orElseThrow()
                 .contains("PUT"));
+    }
+
+    @Test
+    void startsCheckoutAndGrantsCreditsFromStripeWebhooks() throws Exception {
+        String price = PriceCatalog.cad().priceId("individual", "basic", "monthly", "standard");
+        JsonNode checkout = ok(send("POST", "/api/billing/checkout",
+                "{\"priceId\":\"" + price + "\",\"email\":\"lab@example.com\","
+                        + "\"successUrl\":\"https://ok\",\"cancelUrl\":\"https://cancel\"}"));
+        String code = checkout.get("accessCode").asText();
+        assertTrue(checkout.get("checkoutUrl").asText().contains(code));
+        JsonNode pending = ok(send("GET", "/api/billing/accounts/" + code, null));
+        assertEquals(0, pending.get("credits").asInt());
+
+        String completed = "{\"id\":\"evt_api_1\",\"type\":\"checkout.session.completed\","
+                + "\"data\":{\"object\":{\"client_reference_id\":\"" + code + "\","
+                + "\"payment_status\":\"paid\",\"customer_email\":\"lab@example.com\","
+                + "\"customer\":\"cus_1\",\"subscription\":\"sub_1\","
+                + "\"metadata\":{\"price_id\":\"" + price + "\",\"credits_monthly\":\"500\","
+                + "\"plan\":\"individual\",\"level\":\"basic\"}}}}";
+
+        // A payment notice that Stripe did not sign grants nothing.
+        assertError(send("POST", "/api/billing/stripe/webhook", completed), 400,
+                "INVALID_INPUT");
+        assertError(stripe("whsec_forged", completed), 400, "INVALID_INPUT");
+        assertEquals(0, ok(send("GET", "/api/billing/accounts/" + code, null))
+                .get("credits").asInt());
+
+        assertTrue(ok(stripe(WEBHOOK_SECRET, completed)).get("granted").asBoolean());
+        assertTrue(ok(stripe(WEBHOOK_SECRET, completed)).get("duplicate").asBoolean());
+        JsonNode balance = ok(send("GET", "/api/billing/accounts/" + code, null));
+        assertEquals(500, balance.get("credits").asInt());
+        assertEquals("individual", balance.get("plan").asText());
+        assertTrue(balance.get("active").asBoolean());
+        assertError(send("GET", "/api/billing/nope", null), 404, "NOT_FOUND");
+        assertError(send("GET", "/api/billing", null), 404, "NOT_FOUND");
+        assertError(send("GET", "/api/billing/accounts", null), 404, "NOT_FOUND");
+        assertError(send("POST", "/api/billing/checkout",
+                "{\"priceId\":\"\",\"email\":\"a\",\"successUrl\":\"https://ok\","
+                        + "\"cancelUrl\":\"https://cancel\"}"), 400, "INVALID_INPUT");
+        assertError(send("POST", "/api/billing/checkout",
+                "{\"priceId\":\"price_of_another_product\"}"), 400, "INVALID_INPUT");
+        assertError(send("GET", "/api/billing/pay?priceId=price_of_another_product", null),
+                400, "INVALID_INPUT");
+        assertError(send("GET", "/api/billing/checkout", null), 405, "INVALID_INPUT");
+        assertError(send("POST", "/api/billing/stripe/other", "{}"), 404, "NOT_FOUND");
+        assertTrue(ok(stripe(WEBHOOK_SECRET,
+                "{\"id\":\"evt_api_2\",\"type\":\"invoice.paid\",\"data\":{\"object\":{"
+                        + "\"subscription\":\"sub_1\",\"customer\":\"cus_1\","
+                        + "\"customer_email\":\"lab@example.com\","
+                        + "\"lines\":{\"data\":[{\"price\":{\"id\":\"" + price + "\"}}]}}}}"))
+                .get("renewed").asBoolean());
+        // The same renewal as Stripe API version 2026-09-30.endive lays an invoice out.
+        JsonNode renewed = ok(stripe(WEBHOOK_SECRET,
+                "{\"id\":\"evt_api_3\",\"type\":\"invoice.paid\","
+                        + "\"api_version\":\"2026-09-30.endive\",\"data\":{\"object\":{"
+                        + "\"customer\":\"cus_1\",\"parent\":{\"type\":\"subscription_details\","
+                        + "\"subscription_details\":{\"subscription\":\"sub_1\"}},"
+                        + "\"lines\":{\"data\":[{\"pricing\":{\"type\":\"price_details\","
+                        + "\"price_details\":{\"price\":\"" + price + "\"}}}]}}}}"));
+        assertTrue(renewed.get("renewed").asBoolean());
+        assertEquals(code, renewed.get("accessCode").asText());
+
+        HttpResponse<String> pay = CLIENT.send(HttpRequest.newBuilder(URI.create(base
+                        + "/api/billing/pay?plan=individual&level=basic&period=monthly"))
+                .GET().build(), BodyHandlers.ofString());
+        assertEquals(303, pay.statusCode(), pay.body());
+        assertTrue(pay.headers().firstValue("Location").orElseThrow()
+                .contains("checkout.test"));
     }
 
     @Test

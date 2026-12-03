@@ -118,6 +118,46 @@ calculs, mêmes messages FR/EN, même guide illustré. Les différences tiennent
 - le rapport PDF et les populations exportées sont **téléchargés** ;
 - le guide s'ouvre dans un panneau à droite plutôt que dans une fenêtre.
 
+### Crédits Metabolix (abonnement)
+
+L'API facture l'analyse des fichiers FCS du visiteur (pas les exemples) :
+
+- **essai gratuit** : 5 fichiers sans code d'accès ;
+- ensuite, un **code d'accès** (`accessCode` en paramètre d'upload) débité selon
+  **1 crédit = 100 000 événements** (arrondi au supérieur) ;
+- `POST /api/billing/checkout` démarre Stripe Checkout et renvoie le code ;
+- `POST /api/billing/stripe/webhook` applique `checkout.session.completed`,
+  `checkout.session.async_payment_succeeded`, `invoice.paid` et
+  `customer.subscription.deleted`, **seulement si Stripe a signé l'événement** (en-tête
+  `Stripe-Signature`, HMAC-SHA256, horodatage de moins de 5 minutes) ; un événement déjà
+  appliqué est ignoré. Les factures sont lues dans la disposition de la version d'API
+  `2026-09-30.endive` du point de terminaison (`parent.subscription_details.subscription`,
+  `pricing.price_details.price`) comme dans celle d'avant `2025-03-31.basil`
+  (`subscription`, `price`) ;
+- `GET /api/billing/accounts/{code}` lit le solde.
+
+Variables d'environnement :
+
+- `STRIPE_SECRET_KEY` (sinon Checkout est désactivé) ;
+- `STRIPE_WEBHOOK_SECRET` : secret de signature (`whsec_...`) du point de terminaison webhook,
+  affiché dans le tableau de bord Stripe (Développeurs → Webhooks → le point de terminaison →
+  « Secret de signature »). **Sans lui, tous les avis de paiement sont refusés** (HTTP 503) et
+  aucun crédit n'est accordé ;
+- `CYTOSCOPE_CREDITS_FILE` (chemin JSON des soldes ; obligatoire en production pour ne pas
+  perdre les crédits au redémarrage, typiquement `/var/lib/cytoscope/credits.json`). Les
+  identifiants des événements Stripe déjà appliqués sont gardés à côté, dans
+  `stripe-events.json`.
+
+Sur le serveur, les deux secrets Stripe sont dans `/etc/cytoscope/stripe.env` (une ligne
+`NOM=valeur` par variable, fichier lisible par root seulement), jamais dans le dépôt.
+
+Lien d'achat direct (redirection Stripe) :
+
+`GET /api/billing/pay?plan=individual&level=basic&period=monthly&academic=false`
+
+Les produits et prix CAD (Basic / Premium / Ultimate × Individual / Group / Unlimited) sont créés
+dans le compte Stripe de Metabolix.
+
 Le guide web : [`guide_fr.md`](web/src/help/guide_fr.md), [`guide_en.md`](web/src/help/guide_en.md).
 Ses captures sont générées en pilotant l'application dans Microsoft Edge :
 
