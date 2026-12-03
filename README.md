@@ -130,7 +130,10 @@ L'API facture l'analyse des fichiers FCS du visiteur (pas les exemples) :
   `checkout.session.async_payment_succeeded`, `invoice.paid` et
   `customer.subscription.deleted`, **seulement si Stripe a signé l'événement** (en-tête
   `Stripe-Signature`, HMAC-SHA256, horodatage de moins de 5 minutes) ; un événement déjà
-  appliqué est ignoré ;
+  appliqué est ignoré. Les factures sont lues dans la disposition de la version d'API
+  `2026-09-30.endive` du point de terminaison (`parent.subscription_details.subscription`,
+  `pricing.price_details.price`) comme dans celle d'avant `2025-03-31.basil`
+  (`subscription`, `price`) ;
 - `GET /api/billing/accounts/{code}` lit le solde.
 
 Variables d'environnement :

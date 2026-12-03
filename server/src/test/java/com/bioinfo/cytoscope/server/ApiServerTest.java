@@ -203,6 +203,16 @@ class ApiServerTest {
                         + "\"customer_email\":\"lab@example.com\","
                         + "\"lines\":{\"data\":[{\"price\":{\"id\":\"" + price + "\"}}]}}}}"))
                 .get("renewed").asBoolean());
+        // The same renewal as Stripe API version 2026-09-30.endive lays an invoice out.
+        JsonNode renewed = ok(stripe(WEBHOOK_SECRET,
+                "{\"id\":\"evt_api_3\",\"type\":\"invoice.paid\","
+                        + "\"api_version\":\"2026-09-30.endive\",\"data\":{\"object\":{"
+                        + "\"customer\":\"cus_1\",\"parent\":{\"type\":\"subscription_details\","
+                        + "\"subscription_details\":{\"subscription\":\"sub_1\"}},"
+                        + "\"lines\":{\"data\":[{\"pricing\":{\"type\":\"price_details\","
+                        + "\"price_details\":{\"price\":\"" + price + "\"}}}]}}}}"));
+        assertTrue(renewed.get("renewed").asBoolean());
+        assertEquals(code, renewed.get("accessCode").asText());
 
         HttpResponse<String> pay = CLIENT.send(HttpRequest.newBuilder(URI.create(base
                         + "/api/billing/pay?plan=individual&level=basic&period=monthly"))

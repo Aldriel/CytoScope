@@ -312,16 +312,33 @@ public final class BillingService {
                 "allowance", granted.allowance());
     }
 
+    /**
+     * Refills the account of the subscription an invoice was paid for. Stripe moved two fields
+     * of the invoice in API version {@code 2025-03-31.basil}; both layouts are read, the newer
+     * first:
+     *
+     * <ul>
+     *   <li>the subscription: {@code parent.subscription_details.subscription}, formerly
+     *       {@code subscription};
+     *   <li>the price of a line: {@code pricing.price_details.price}, which is the id of the
+     *       price, formerly {@code price}, which was the price itself with its metadata.
+     * </ul>
+     */
     private Map<String, Object> onInvoicePaid(JsonNode invoice) throws IOException {
-        String subscriptionId = invoice.path("subscription").asText("");
+        String subscriptionId = firstNonBlank(
+                idOf(invoice.path("parent").path("subscription_details").path("subscription")),
+                idOf(invoice.path("subscription")));
         String customerId = invoice.path("customer").asText("");
         String email = invoice.path("customer_email").asText("");
         JsonNode line = invoice.path("lines").path("data");
         if (!line.isArray() || line.isEmpty()) {
             return Map.of("ignored", "invoice.paid-without-lines");
         }
-        JsonNode price = line.get(0).path("price");
-        String priceId = price.path("id").asText("");
+        JsonNode price = line.get(0).path("pricing").path("price_details").path("price");
+        if (idOf(price).isEmpty()) {
+            price = line.get(0).path("price");
+        }
+        String priceId = idOf(price);
         Map<String, String> meta = price.path("metadata").isObject()
                 ? flatten(price.path("metadata"))
                 : (!priceId.isEmpty() ? stripe.priceMetadata(priceId) : Map.of());
@@ -353,6 +370,11 @@ public final class BillingService {
                 .<Map<String, Object>>map(a -> Map.of("deactivated", true,
                         "accessCode", a.accessCode()))
                 .orElseGet(() -> Map.of("ignored", "unknown-subscription"));
+    }
+
+    /** Returns the id of a related object, which Stripe sends as the id or as the object. */
+    private static String idOf(JsonNode reference) {
+        return (reference.isObject() ? reference.path("id") : reference).asText("").strip();
     }
 
     private static Map<String, String> flatten(JsonNode metadata) {
