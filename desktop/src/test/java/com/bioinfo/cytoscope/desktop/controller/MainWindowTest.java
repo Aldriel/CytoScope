@@ -353,7 +353,7 @@ class MainWindowTest {
         assertTrue(shown(find(ANALYSES, "placeholder")));
         assertEquals(en.get("results.needsTubes"), text(RESULTS, "placeholderLabel"));
         assertEquals(
-                "contact@maximeethier.com",
+                "support@metabolix.ca",
                 FxThread.call(() -> ((Hyperlink) scene.lookup("#emailLink")).getText()));
     }
 
@@ -1151,11 +1151,10 @@ class MainWindowTest {
                                 .stream()
                                 .filter(Node::isVisible)
                                 .forEach(l -> ((Hyperlink) l).fire());
-                        ((ButtonBase) scene.lookup("#kofiButton")).fire();
                     });
             assertTrue(openedUrls.contains(AppInfo.FCS_STANDARD_URL), openedUrls.toString());
             assertTrue(openedUrls.contains(AppInfo.DATASET_URL));
-            assertTrue(openedUrls.contains("mailto:contact@maximeethier.com"));
+            assertTrue(openedUrls.contains("mailto:support@metabolix.ca"));
         }
 
         private void shortcut(KeyCode key) {

@@ -5,8 +5,8 @@ import { Modal } from './common/Modal';
 import { altShortcut, shortcut } from './keys';
 
 export const APP_NAME = 'CytoScope';
-const AUTHOR = 'Maxime Ethier';
-const CONTACT_EMAIL = 'contact@maximeethier.com';
+const AUTHOR = 'Metabolix';
+const CONTACT_EMAIL = 'support@metabolix.ca';
 
 /** Name, version, author, data sources and disclaimer of the application. */
 export function AboutDialog({ onClose }: { onClose: () => void }) {

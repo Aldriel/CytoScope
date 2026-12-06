@@ -49,7 +49,7 @@ public final class PdfReportWriter {
     public static final String APP_NAME = "CytoScope";
 
     /** Contact e-mail of the author, in the footer. */
-    public static final String CONTACT_EMAIL = "contact@maximeethier.com";
+    public static final String CONTACT_EMAIL = "support@metabolix.ca";
 
     private static final float LABEL_WIDTH = 120;
 
