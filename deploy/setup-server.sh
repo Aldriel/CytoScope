@@ -104,10 +104,16 @@ if ! grep -qs "^import $SITES/\*.caddy" /etc/caddy/Caddyfile; then
   echo "import $SITES/*.caddy" > /etc/caddy/Caddyfile
 fi
 
-# The API refuses files above 50 MB itself; Caddy only stops much larger bodies.
+# The API refuses files above 50 MB itself; Caddy only stops much larger bodies. Ask Ernest goes
+# to the relay of deploy/ernest-proxy, installed by hand, which holds the token.
 cat > "$SITES/$DOMAIN.caddy" <<EOF
 $DOMAIN {
 	encode zstd gzip
+
+	handle /api/ernest/* {
+		uri strip_prefix /api/ernest
+		reverse_proxy 127.0.0.1:8791
+	}
 
 	handle /api/* {
 		request_body {
