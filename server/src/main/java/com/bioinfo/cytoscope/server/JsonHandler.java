@@ -93,14 +93,41 @@ public abstract class JsonHandler implements HttpHandler {
      * @param method HTTP method, in upper case
      * @param segments parts of the path after the context prefix, decoded; may be empty
      * @param query decoded query parameters; the first value wins when a name is repeated
+     * @param headers request headers by lower-case name; the values of a repeated header are
+     *     joined with commas
      * @param content raw request body, read by {@link #json} or {@link #upload()}
      */
     public record Request(
-            String method, List<String> segments, Map<String, String> query, InputStream content) {
+            String method, List<String> segments, Map<String, String> query,
+            Map<String, String> headers, InputStream content) {
 
-        /** Copies the segments. */
+        /** Copies the segments and the headers. */
         public Request {
             segments = List.copyOf(segments);
+            headers = Map.copyOf(headers);
+        }
+
+        /**
+         * Creates a request without headers.
+         *
+         * @param method HTTP method, in upper case
+         * @param segments parts of the path after the context prefix
+         * @param query decoded query parameters
+         * @param content raw request body
+         */
+        public Request(String method, List<String> segments, Map<String, String> query,
+                       InputStream content) {
+            this(method, segments, query, Map.of(), content);
+        }
+
+        /**
+         * Returns a request header.
+         *
+         * @param name header name, in any case
+         * @return the value as received, or an empty string when the header is absent
+         */
+        public String header(String name) {
+            return headers.getOrDefault(name.toLowerCase(Locale.ROOT), "");
         }
 
         /**
@@ -300,10 +327,14 @@ public abstract class JsonHandler implements HttpHandler {
                 : "";
         List<String> segments = Arrays.stream(sub.split("/")).filter(s -> !s.isEmpty())
                 .map(s -> decode(s.replace("+", "%2B"))).toList();
+        Map<String, String> headers = new LinkedHashMap<>();
+        exchange.getRequestHeaders().forEach((name, values) ->
+                headers.put(name.toLowerCase(Locale.ROOT), String.join(",", values)));
         return new Request(
                 exchange.getRequestMethod().toUpperCase(Locale.ROOT),
                 segments,
                 parseQuery(exchange.getRequestURI().getRawQuery()),
+                headers,
                 exchange.getRequestBody());
     }
 
