@@ -242,6 +242,22 @@ export const fr = {
     dose: 'Dose',
     cv: 'CV G0/G1',
     noPeak: 'pas de pic',
+    ernest: {
+      ask: 'Demander à Ernest',
+      asking: 'Ernest lit les résultats…',
+      intro: 'Ernest explique ces résultats en langage clair. Il ne refait pas l’analyse.',
+      unavailable: 'Ernest n’a pas pu répondre.',
+      extra: 'Temps en plus',
+      free: (left: number) => (left === 1 ? '1 question gratuite' : `${left} questions gratuites`),
+      left: (totalSeconds: number) => {
+        const seconds = Math.max(0, Math.floor(totalSeconds));
+        const minutes = Math.floor(seconds / 60);
+        if (minutes >= 1) {
+          return `${minutes} min`;
+        }
+        return `0:${String(seconds % 60).padStart(2, '0')}`;
+      },
+    },
   },
 
   report: {

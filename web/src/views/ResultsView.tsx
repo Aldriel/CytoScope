@@ -7,6 +7,7 @@ import { CELL_CYCLE_PHASES, CELL_FATES } from '../model/types';
 import { BarChart } from './charts/BarChart';
 import { DoseCurve } from './charts/DoseCurve';
 import { HelpButton } from './common/HelpButton';
+import { ErnestPanel } from './ErnestPanel';
 
 interface Props {
   model: AppModel;
@@ -59,6 +60,7 @@ export function ResultsView({ model, active, onHelp }: Props) {
   return (
     <div className={fresh ? 'tab-content results' : 'tab-content results stale'}>
       {header}
+      <ErnestPanel experiment={experiment} results={results} />
 
       <h3>{m.results.perTube}</h3>
       <div className="table-scroll">
