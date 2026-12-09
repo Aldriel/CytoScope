@@ -52,7 +52,7 @@ public final class BillingController extends JsonHandler {
      */
     public record CheckoutRequest(String priceId, String plan, String level, String period,
                                   Boolean academic, String email, String successUrl,
-                                  String cancelUrl) {}
+                                  String cancelUrl, String currency) {}
 
     @Override
     protected Object handle(Request request) throws IOException {
@@ -95,7 +95,7 @@ public final class BillingController extends JsonHandler {
         BillingService.CheckoutStart started = start(body.priceId(), body.plan(), body.level(),
                 body.period(), Boolean.TRUE.equals(body.academic()), body.email(),
                 first(body.successUrl(), DEFAULT_SUCCESS),
-                first(body.cancelUrl(), DEFAULT_CANCEL));
+                first(body.cancelUrl(), DEFAULT_CANCEL), body.currency());
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("accessCode", started.accessCode());
         response.put("checkoutUrl", started.checkoutUrl());
@@ -108,18 +108,19 @@ public final class BillingController extends JsonHandler {
                 Boolean.parseBoolean(request.param("academic", "false")),
                 request.param("email", ""),
                 request.param("successUrl", DEFAULT_SUCCESS),
-                request.param("cancelUrl", DEFAULT_CANCEL));
+                request.param("cancelUrl", DEFAULT_CANCEL),
+                request.param("currency", "cad"));
     }
 
     private BillingService.CheckoutStart start(String priceId, String plan, String level,
                                                String period, boolean academic, String email,
-                                               String successUrl, String cancelUrl)
+                                               String successUrl, String cancelUrl, String currency)
             throws IOException {
         if (priceId != null && !priceId.isBlank()) {
             return billing.startCheckout(priceId, email, successUrl, cancelUrl);
         }
         return billing.startCheckoutForPlan(plan, level, period, academic, email, successUrl,
-                cancelUrl);
+                cancelUrl, currency);
     }
 
     private static Map<String, Object> accountView(AccessAccount account) {

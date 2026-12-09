@@ -31,8 +31,12 @@ public final class PriceCatalog {
         }
     }
 
+    private final JsonNode currencies;
+
     PriceCatalog(JsonNode root) {
-        this.prices = Objects.requireNonNull(root, "root").path("prices");
+        JsonNode node = Objects.requireNonNull(root, "root");
+        this.prices = node.path("prices");
+        this.currencies = node.path("currencies");
     }
 
     /**
@@ -46,14 +50,33 @@ public final class PriceCatalog {
      * @throws IllegalArgumentException when the combination is unknown
      */
     public String priceId(String plan, String level, String period, String tier) {
+        return priceId("cad", plan, level, period, tier);
+    }
+
+    /**
+     * Resolves a subscription price id in the currency displayed on the site.
+     *
+     * @param currency usd, cad, eur, gbp or chf; blank means cad
+     * @param plan individual, group or unlimited
+     * @param level basic, premium or ultimate
+     * @param period monthly or annual
+     * @param tier standard or academic
+     * @return the Stripe price id
+     * @throws IllegalArgumentException when the combination is unknown
+     */
+    public String priceId(String currency, String plan, String level, String period, String tier) {
+        String code = currency == null || currency.isBlank()
+                ? "cad"
+                : currency.strip().toLowerCase(Locale.ROOT);
         String key = String.join("_",
                 require(plan, "plan").toLowerCase(Locale.ROOT),
                 require(level, "level").toLowerCase(Locale.ROOT),
                 require(period, "period").toLowerCase(Locale.ROOT),
                 require(tier, "tier").toLowerCase(Locale.ROOT));
-        JsonNode id = prices.get(key);
+        JsonNode table = "cad".equals(code) ? prices : currencies.path(code);
+        JsonNode id = table.get(key);
         if (id == null || id.asText("").isBlank()) {
-            throw new IllegalArgumentException("Unknown price " + key);
+            throw new IllegalArgumentException("Unknown price " + code + "_" + key);
         }
         return id.asText();
     }

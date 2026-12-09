@@ -109,9 +109,30 @@ public final class BillingService {
     public CheckoutStart startCheckoutForPlan(String plan, String level, String period,
                                               boolean academic, String email, String successUrl,
                                               String cancelUrl) throws IOException {
+        return startCheckoutForPlan(plan, level, period, academic, email, successUrl, cancelUrl,
+                "cad");
+    }
+
+    /**
+     * Starts Checkout for the plan at the site price in the given currency.
+     *
+     * @param plan individual, group or unlimited
+     * @param level basic, premium or ultimate
+     * @param period monthly or annual
+     * @param academic true for the academic tier
+     * @param email optional buyer email
+     * @param successUrl success redirect
+     * @param cancelUrl cancel redirect
+     * @param currency usd, cad, eur, gbp or chf
+     * @return access code and Checkout URL
+     * @throws IOException if Stripe fails
+     */
+    public CheckoutStart startCheckoutForPlan(String plan, String level, String period,
+                                              boolean academic, String email, String successUrl,
+                                              String cancelUrl, String currency) throws IOException {
         String tier = academic ? "academic" : "standard";
-        return startCheckout(prices.priceId(plan, level, period, tier), email, successUrl,
-                cancelUrl);
+        return startCheckout(prices.priceId(currency, plan, level, period, tier), email,
+                successUrl, cancelUrl);
     }
 
     /**
