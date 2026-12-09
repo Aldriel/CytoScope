@@ -224,6 +224,25 @@ class BillingServiceTest {
     }
 
     @Test
+    void startsPlanCheckoutInTheCurrencyOfTheSite() throws IOException {
+        BillingService billing = service(new CreditBook(), fakeStripe());
+        BillingService.CheckoutStart cad = billing.startCheckoutForPlan("individual", "basic",
+                "monthly", false, "", "https://ok", "https://no");
+        assertTrue(cad.checkoutUrl().contains(cad.accessCode()));
+        BillingService.CheckoutStart usd = billing.startCheckoutForPlan("individual", "basic",
+                "monthly", false, "", "https://ok", "https://no", "usd");
+        assertTrue(usd.checkoutUrl().contains(usd.accessCode()));
+        assertEquals(2, billing.book().size());
+
+        IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
+                () -> billing.startCheckoutForPlan("individual", "basic", "monthly", false, "",
+                        "https://ok", "https://no", "jpy"));
+        assertEquals("Unknown price jpy_individual_basic_monthly_standard",
+                unknown.getMessage());
+        assertEquals(2, billing.book().size());
+    }
+
+    @Test
     void grantsNothingForACheckoutThatIsNotPaidYet() throws IOException {
         BillingService billing = service(new CreditBook(), fakeStripe());
         BillingService.CheckoutStart started = billing.startCheckout("price_x", "",
@@ -298,7 +317,10 @@ class BillingServiceTest {
                     + "\"lines\":{\"data\":[{\"price\":{\"id\":\"price_x\","
                     + "\"metadata\":{\"credits_monthly\":\"500\"}}}]}}}}";
 
-    /** A service whose catalog sells {@code price_x}, with a fixed clock and signing secret. */
+    /**
+     * A service whose catalog sells {@code price_x}, and {@code price_usd} in USD, with a fixed
+     * clock and signing secret.
+     */
     static BillingService service(CreditBook book, StripeClient stripe) {
         return service(book, stripe, new ProcessedEvents(null, CLOCK));
     }
@@ -306,7 +328,9 @@ class BillingServiceTest {
     static BillingService service(CreditBook book, StripeClient stripe, ProcessedEvents events) {
         try {
             PriceCatalog catalog = new PriceCatalog(Json.mapper().readTree(
-                    "{\"prices\":{\"individual_basic_monthly_standard\":\"price_x\"}}"));
+                    "{\"prices\":{\"individual_basic_monthly_standard\":\"price_x\"},"
+                            + "\"currencies\":{\"usd\":"
+                            + "{\"individual_basic_monthly_standard\":\"price_usd\"}}}"));
             return new BillingService(book, stripe, catalog, new StripeSignature(SECRET, CLOCK),
                     events);
         } catch (IOException e) {

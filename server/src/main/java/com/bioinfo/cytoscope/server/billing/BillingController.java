@@ -48,6 +48,7 @@ public final class BillingController extends JsonHandler {
      * @param email buyer email
      * @param successUrl success redirect
      * @param cancelUrl cancel redirect
+     * @param currency usd, cad, eur, gbp or chf, for the plan fields; cad when absent
      */
     public record CheckoutRequest(String priceId, String plan, String level, String period,
                                   Boolean academic, String email, String successUrl,

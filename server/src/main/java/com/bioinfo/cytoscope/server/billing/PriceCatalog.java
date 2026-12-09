@@ -82,13 +82,26 @@ public final class PriceCatalog {
     }
 
     /**
-     * Tells whether a Stripe price id is one of the subscription prices of the catalog.
+     * Tells whether a Stripe price id is one of the subscription prices of the catalog, in CAD
+     * or in one of the other currencies of the site.
      *
      * @param priceId Stripe price id; may be null
      * @return true when the catalog lists it
      */
     public boolean contains(String priceId) {
-        for (JsonNode id : prices) {
+        if (lists(prices, priceId)) {
+            return true;
+        }
+        for (JsonNode table : currencies) {
+            if (lists(table, priceId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean lists(JsonNode table, String priceId) {
+        for (JsonNode id : table) {
             if (id.asText().equals(priceId)) {
                 return true;
             }

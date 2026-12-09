@@ -220,6 +220,19 @@ class ApiServerTest {
         assertEquals(303, pay.statusCode(), pay.body());
         assertTrue(pay.headers().firstValue("Location").orElseThrow()
                 .contains("checkout.test"));
+
+        // The plans are sold in the currency the site displays, not only in CAD.
+        assertTrue(ok(send("POST", "/api/billing/checkout",
+                "{\"plan\":\"group\",\"level\":\"premium\",\"period\":\"annual\","
+                        + "\"academic\":true,\"currency\":\"eur\"}"))
+                .get("checkoutUrl").asText().contains("checkout.test"));
+        assertEquals(303, CLIENT.send(HttpRequest.newBuilder(URI.create(base
+                        + "/api/billing/pay?plan=individual&level=basic&period=monthly"
+                        + "&currency=usd"))
+                .GET().build(), BodyHandlers.ofString()).statusCode());
+        assertError(send("GET",
+                "/api/billing/pay?plan=individual&level=basic&currency=jpy", null),
+                400, "INVALID_INPUT");
     }
 
     @Test
