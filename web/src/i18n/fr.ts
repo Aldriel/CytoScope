@@ -393,8 +393,8 @@ export const fr = {
       'Analyse de cytométrie en flux : lecture des fichiers FCS, compensation, fenêtrage ' +
       'hiérarchique, test annexine V / IP, cycle cellulaire, comparaison statistique des ' +
       'groupes, courbe dose-réponse et rapport PDF.',
-    author: (name: string) => `Développé par ${name}, consultant en bio-informatique`,
-    website: 'https://www.maximeethier.com',
+    author: (name: string) => `Développé par ${name}`,
+    website: 'https://metabolix.ca',
     sources:
       'Format FCS 2.0, 3.0 et 3.1 (ISAC). Échelle logicle : Parks, Roederer et Moore (2006). ' +
       'Test de Dunnett (1955) ; modèle logistique à quatre paramètres.',

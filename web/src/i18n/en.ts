@@ -387,8 +387,8 @@ export const en: Messages = {
       'Flow cytometry analysis: FCS files, compensation, hierarchical gating, annexin V / PI ' +
       'assay, cell cycle, statistical comparison of the groups, dose-response curve and PDF ' +
       'report.',
-    author: (name: string) => `Developed by ${name}, bioinformatics consultant`,
-    website: 'https://www.maximeethier.com',
+    author: (name: string) => `Developed by ${name}`,
+    website: 'https://metabolix.ca',
     sources:
       'FCS 2.0, 3.0 and 3.1 format (ISAC). Logicle scale: Parks, Roederer and Moore (2006). ' +
       'Dunnett’s test (1955); four-parameter logistic model.',
