@@ -55,6 +55,8 @@ public abstract class JsonHandler implements HttpHandler {
         TOO_LARGE,
         /** The server holds too much data from other users for now. */
         BUSY,
+        /** The free trial is spent or the access code has no credits left. */
+        PAYMENT_REQUIRED,
         /** Bug or unexpected failure. */
         UNEXPECTED
     }
@@ -79,19 +81,53 @@ public abstract class JsonHandler implements HttpHandler {
     public record FileResponse(byte[] content, String contentType, String fileName) {}
 
     /**
+     * HTTP redirect returned by a controller instead of a JSON body.
+     *
+     * @param location absolute or relative URL
+     */
+    public record RedirectResponse(String location) {}
+
+    /**
      * Decoded HTTP request handed to the controllers.
      *
      * @param method HTTP method, in upper case
      * @param segments parts of the path after the context prefix, decoded; may be empty
      * @param query decoded query parameters; the first value wins when a name is repeated
+     * @param headers request headers by lower-case name; the values of a repeated header are
+     *     joined with commas
      * @param content raw request body, read by {@link #json} or {@link #upload()}
      */
     public record Request(
-            String method, List<String> segments, Map<String, String> query, InputStream content) {
+            String method, List<String> segments, Map<String, String> query,
+            Map<String, String> headers, InputStream content) {
 
-        /** Copies the segments. */
+        /** Copies the segments and the headers. */
         public Request {
             segments = List.copyOf(segments);
+            headers = Map.copyOf(headers);
+        }
+
+        /**
+         * Creates a request without headers.
+         *
+         * @param method HTTP method, in upper case
+         * @param segments parts of the path after the context prefix
+         * @param query decoded query parameters
+         * @param content raw request body
+         */
+        public Request(String method, List<String> segments, Map<String, String> query,
+                       InputStream content) {
+            this(method, segments, query, Map.of(), content);
+        }
+
+        /**
+         * Returns a request header.
+         *
+         * @param name header name, in any case
+         * @return the value as received, or an empty string when the header is absent
+         */
+        public String header(String name) {
+            return headers.getOrDefault(name.toLowerCase(Locale.ROOT), "");
         }
 
         /**
@@ -193,6 +229,9 @@ public abstract class JsonHandler implements HttpHandler {
             }
             if (payload instanceof FileResponse file) {
                 sendFile(exchange, file);
+            } else if (payload instanceof RedirectResponse redirect) {
+                exchange.getResponseHeaders().set("Location", redirect.location());
+                exchange.sendResponseHeaders(303, -1);
             } else {
                 sendJson(exchange, status, payload);
             }
@@ -233,6 +272,7 @@ public abstract class JsonHandler implements HttpHandler {
     private static Kind kindOf(int status) {
         return switch (status) {
             case 400, 405 -> Kind.INVALID_INPUT;
+            case 402 -> Kind.PAYMENT_REQUIRED;
             case 404 -> Kind.NOT_FOUND;
             case 413 -> Kind.TOO_LARGE;
             default -> Kind.UNEXPECTED;
@@ -287,10 +327,14 @@ public abstract class JsonHandler implements HttpHandler {
                 : "";
         List<String> segments = Arrays.stream(sub.split("/")).filter(s -> !s.isEmpty())
                 .map(s -> decode(s.replace("+", "%2B"))).toList();
+        Map<String, String> headers = new LinkedHashMap<>();
+        exchange.getRequestHeaders().forEach((name, values) ->
+                headers.put(name.toLowerCase(Locale.ROOT), String.join(",", values)));
         return new Request(
                 exchange.getRequestMethod().toUpperCase(Locale.ROOT),
                 segments,
                 parseQuery(exchange.getRequestURI().getRawQuery()),
+                headers,
                 exchange.getRequestBody());
     }
 

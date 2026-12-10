@@ -52,12 +52,55 @@ function license(): Plugin {
   };
 }
 
+/**
+ * Production Caddy sends `/api/ernest/*` to the relay; the Java API does not serve those paths.
+ * Vite's `/api` proxy would otherwise forward them to Java and return 404, which Playwright
+ * treats as a console failure when the Results tab mounts Ask Ernest (twice under StrictMode).
+ */
+function ernestDevStub(): Plugin {
+  function replyFor(path: string): object | undefined {
+    if (path === '/api/ernest/blocks/current') {
+      return { active: false, accepting: true, blocks: [], trial_remaining: 3 };
+    }
+    if (path === '/api/ernest/blocks') {
+      const start = new Date();
+      const end = new Date(start.getTime() + 60_000);
+      return { start: start.toISOString(), end: end.toISOString() };
+    }
+    if (path === '/api/ernest/explain') {
+      return { answer: 'Local development stub: Ernest is not connected.' };
+    }
+    return undefined;
+  }
+
+  return {
+    name: 'ernest-dev-stub',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = (request.url ?? '').split('?', 1)[0];
+        const body = replyFor(path);
+        if (body === undefined || request.method !== 'POST') {
+          next();
+          return;
+        }
+        request.resume();
+        request.on('end', () => {
+          const payload = JSON.stringify(body);
+          response.statusCode = 200;
+          response.setHeader('Content-Type', 'application/json');
+          response.end(payload);
+        });
+      });
+    },
+  };
+}
+
 const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as {
   version: string;
 };
 
 export default defineConfig({
-  plugins: [react(), license()],
+  plugins: [react(), license(), ernestDevStub()],
   define: {
     __APP_VERSION__: JSON.stringify(version),
   },
@@ -65,6 +108,7 @@ export default defineConfig({
     // 5173 and 5174 are left to ProteoSpectra-Explorer and MabScope, to run side by side.
     port: 5175,
     // The REST API (server module) runs on port 7072; the browser only talks to Vite.
+    // Ask Ernest is answered by ernestDevStub above, as Caddy would route it to the relay.
     proxy: {
       '/api': 'http://127.0.0.1:7072',
     },

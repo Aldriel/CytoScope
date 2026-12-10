@@ -22,6 +22,8 @@ class JsonHandlerTest {
     void translatesExceptionsIntoStatusCodes() {
         assertEquals(new Failure(413, Kind.TOO_LARGE, "big"),
                 JsonHandler.describe(new HttpError(413, "big")));
+        assertEquals(Kind.PAYMENT_REQUIRED,
+                JsonHandler.describe(new HttpError(402, "pay")).kind());
         assertEquals(Kind.UNEXPECTED, JsonHandler.describe(new HttpError(418, "tea")).kind());
         assertEquals(Kind.PARSING, JsonHandler.describe(new FcsFormatException("x")).kind());
         assertEquals(404, JsonHandler.describe(new MissingSampleException("s1")).status());
@@ -59,6 +61,11 @@ class JsonHandlerTest {
         assertEquals("1", params.param("x", "d"));
         assertEquals("d", params.param("y", "d"));
         assertEquals("d", params.param("z", "d"));
+        assertEquals("", params.header("Stripe-Signature"));
+        JsonHandler.Request signed = new JsonHandler.Request("POST", List.of(), Map.of(),
+                Map.of("stripe-signature", "t=1,v1=ab"), new ByteArrayInputStream(new byte[0]));
+        assertEquals("t=1,v1=ab", signed.header("Stripe-Signature"));
+        assertEquals("", signed.header("Content-Type"));
     }
 
     @Test

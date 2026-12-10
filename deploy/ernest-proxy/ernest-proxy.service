@@ -1,0 +1,11 @@
+[Unit]
+Description=Forward Ask Ernest from CytoScope
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/ernest_proxy.py
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
