@@ -35,8 +35,19 @@ const EXPLANATIONS: Record<ErrorKind, (m: Messages) => string> = {
   EXPIRED: (m) => m.error.expired,
   TOO_LARGE: (m) => m.error.tooLarge,
   BUSY: (m) => m.error.busy,
+  PAYMENT_REQUIRED: (m) => m.error.paymentRequired,
   UNEXPECTED: (m) => m.error.unexpected,
 };
+
+/**
+ * The explanation of a kind. The kind is read from the server's answer: one this client does not
+ * know, sent by a newer server, is explained as unexpected instead of failing while the status
+ * bar is drawn, which would empty the page.
+ */
+const explanationOf = (kind: string | null): ((m: Messages) => string) =>
+  kind !== null && Object.hasOwn(EXPLANATIONS, kind)
+    ? EXPLANATIONS[kind as ErrorKind]
+    : EXPLANATIONS.UNEXPECTED;
 
 /**
  * Describes a failure: a translated explanation followed by the technical detail given by the
@@ -48,7 +59,7 @@ export function fromError(e: unknown): StatusMessage {
   if (e instanceof ApiError && e.status === 0) {
     return failure((m) => m.error.server);
   }
-  const explain = e instanceof ApiError && e.kind ? EXPLANATIONS[e.kind] : EXPLANATIONS.UNEXPECTED;
+  const explain = explanationOf(e instanceof ApiError ? e.kind : null);
   const detail = e instanceof Error ? e.message : String(e);
   return failure((m) => (detail ? m.status.errorDetail(explain(m), detail) : explain(m)));
 }

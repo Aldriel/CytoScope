@@ -20,17 +20,33 @@ describe('status', () => {
       'Error: invalid FCS file (No $TEXT segment)',
     );
     expect(
-      ['INVALID_INPUT', 'NOT_FOUND', 'EXPIRED', 'TOO_LARGE', 'BUSY', 'UNEXPECTED'].map((kind) =>
-        fromError(new ApiError('detail', 400, kind as never)).render(en),
-      ),
+      [
+        'INVALID_INPUT',
+        'NOT_FOUND',
+        'EXPIRED',
+        'TOO_LARGE',
+        'BUSY',
+        'PAYMENT_REQUIRED',
+        'UNEXPECTED',
+      ].map((kind) => fromError(new ApiError('detail', 400, kind as never)).render(en)),
     ).toEqual([
       'Error: invalid input (detail)',
       'Error: item not found (detail)',
       'Error: session expired (detail)',
       'Error: file too large (50 MB at most) (detail)',
       'Error: the server is very busy; try again in a few minutes (detail)',
+      'Error: file limit reached (detail)',
       'Error: unexpected error (detail)',
     ]);
+    expect(fromError(new ApiError('detail', 402, 'PAYMENT_REQUIRED')).render(fr)).toBe(
+      'Erreur : limite de fichiers atteinte (detail)',
+    );
+  });
+
+  it('treats a kind added by a newer server as unexpected', () => {
+    expect(fromError(new ApiError('detail', 418, 'NOT_INVENTED_YET' as never)).render(en)).toBe(
+      'Error: unexpected error (detail)',
+    );
   });
 
   it('tells that the server does not answer', () => {

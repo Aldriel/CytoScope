@@ -4,7 +4,14 @@
  */
 
 export type ErrorKind =
-  'PARSING' | 'INVALID_INPUT' | 'NOT_FOUND' | 'EXPIRED' | 'TOO_LARGE' | 'BUSY' | 'UNEXPECTED';
+  | 'PARSING'
+  | 'INVALID_INPUT'
+  | 'NOT_FOUND'
+  | 'EXPIRED'
+  | 'TOO_LARGE'
+  | 'BUSY'
+  | 'PAYMENT_REQUIRED'
+  | 'UNEXPECTED';
 
 export type SampleRole = 'SAMPLE' | 'UNSTAINED' | 'SINGLE_STAIN';
 export type CompensationSource = 'NONE' | 'FILE' | 'CONTROLS' | 'EDITED';

@@ -124,6 +124,35 @@ describe('Tubes tab', () => {
     );
   });
 
+  it('keeps the application on screen when the server refuses a file', async () => {
+    renderApp();
+    const refuse = (kind: string) =>
+      (api.upload as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new ApiError('Free trial is five files; subscribe for an access code', 402, kind as never),
+      );
+    const open = (name: string) =>
+      fireEvent.change(screen.getByTestId('file-input'), {
+        target: { files: [new File(['x'], name)] },
+      });
+
+    refuse('PAYMENT_REQUIRED');
+    open('sixth.fcs');
+    await waitFor(() =>
+      expect(statusText()).toBe(
+        'Error: file limit reached (Free trial is five files; subscribe for an access code)',
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Open FCS files…' })).toBeTruthy();
+
+    refuse('A_KIND_THIS_CLIENT_DOES_NOT_KNOW');
+    open('other.fcs');
+    await waitFor(() => expect(statusText()).toMatch(/^Error: unexpected error \(Free trial/));
+    expect(screen.getByRole('button', { name: 'Open FCS files…' })).toBeTruthy();
+
+    open('a.fcs');
+    await waitFor(() => expect(statusText()).toBe('1 file read.'));
+  });
+
   it('opens files and examples from the menus, and starts a new experiment', async () => {
     renderApp();
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);

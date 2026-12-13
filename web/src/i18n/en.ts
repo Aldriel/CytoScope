@@ -361,6 +361,7 @@ export const en: Messages = {
     expired: 'session expired',
     tooLarge: 'file too large (50 MB at most)',
     busy: 'the server is very busy; try again in a few minutes',
+    paymentRequired: 'file limit reached',
     unexpected: 'unexpected error',
     server: 'the server does not answer; try again in a moment',
     noTubes: 'load tubes first.',

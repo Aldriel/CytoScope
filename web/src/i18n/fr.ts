@@ -367,6 +367,7 @@ export const fr = {
     expired: 'session expirée',
     tooLarge: 'fichier trop volumineux (50 Mo au plus)',
     busy: 'le serveur est très sollicité ; réessayez dans quelques minutes',
+    paymentRequired: 'limite de fichiers atteinte',
     unexpected: 'erreur inattendue',
     server: 'le serveur ne répond pas ; réessayez dans un instant',
     noTubes: 'chargez d’abord des tubes.',
