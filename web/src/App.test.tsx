@@ -143,14 +143,19 @@ describe('Tubes tab', () => {
       ),
     );
     expect(screen.getByRole('button', { name: 'Open FCS files…' })).toBeTruthy();
+    const subscribe = screen.getByRole('link', { name: 'Subscribe to CytoScope' });
+    expect(subscribe.getAttribute('href')).toBe('https://metabolix.ca/billing/?apps=cytoscope');
+    expect(subscribe.getAttribute('target')).toBe('_blank');
 
     refuse('A_KIND_THIS_CLIENT_DOES_NOT_KNOW');
     open('other.fcs');
     await waitFor(() => expect(statusText()).toMatch(/^Error: unexpected error \(Free trial/));
     expect(screen.getByRole('button', { name: 'Open FCS files…' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Subscribe to CytoScope' })).toBeTruthy();
 
     open('a.fcs');
     await waitFor(() => expect(statusText()).toBe('1 file read.'));
+    expect(screen.queryByRole('link', { name: 'Subscribe to CytoScope' })).toBeNull();
   });
 
   it('opens files and examples from the menus, and starts a new experiment', async () => {

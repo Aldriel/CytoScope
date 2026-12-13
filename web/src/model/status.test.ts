@@ -43,6 +43,20 @@ describe('status', () => {
     );
   });
 
+  it('marks a refusal that a subscription lifts, whoever answered it', () => {
+    const fromServer = fromError(new ApiError('Free trial is five files', 402, 'PAYMENT_REQUIRED'));
+    expect(fromServer.subscribe).toBe(true);
+    // The gate in front of the application answers 402 without a kind.
+    const fromGate = fromError(new ApiError('Your free trial covered 5 files.', 402, null));
+    expect(fromGate.subscribe).toBe(true);
+    expect(fromGate.render(en)).toBe(
+      'Error: file limit reached (Your free trial covered 5 files.)',
+    );
+    expect(fromError(new ApiError('detail', 400, 'PARSING')).subscribe).toBeUndefined();
+    expect(fromError(new ApiError('Server unreachable', 0, null)).subscribe).toBeUndefined();
+    expect(fromError(new Error('boom')).subscribe).toBeUndefined();
+  });
+
   it('treats a kind added by a newer server as unexpected', () => {
     expect(fromError(new ApiError('detail', 418, 'NOT_INVENTED_YET' as never)).render(en)).toBe(
       'Error: unexpected error (detail)',

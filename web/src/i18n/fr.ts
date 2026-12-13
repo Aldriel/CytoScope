@@ -358,6 +358,7 @@ export const fr = {
       'rechargez-les pour continuer.',
     error: (text: string) => `Erreur : ${text}`,
     errorDetail: (explanation: string, detail: string) => `${explanation} (${detail})`,
+    subscribe: 'S’abonner à CytoScope',
   },
 
   error: {

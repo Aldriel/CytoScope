@@ -352,6 +352,7 @@ export const en: Messages = {
       'continue.',
     error: (text: string) => `Error: ${text}`,
     errorDetail: (explanation: string, detail: string) => `${explanation} (${detail})`,
+    subscribe: 'Subscribe to CytoScope',
   },
 
   error: {

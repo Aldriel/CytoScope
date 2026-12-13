@@ -9,6 +9,8 @@ import type { ErrorKind } from './types';
 export interface StatusMessage {
   /** Whether the message reports a failure (shown in red). */
   readonly error: boolean;
+  /** Whether a subscription lifts the failure: the status bar then adds {@link SUBSCRIBE_URL}. */
+  readonly subscribe?: boolean;
   /** Writes the message in a language. */
   render(m: Messages): string;
 }
@@ -26,6 +28,12 @@ export const failure = (text: (m: Messages) => string): StatusMessage => ({
 });
 
 export const READY = info((m) => m.status.ready);
+
+/** Order page of Metabolix with CytoScope already chosen. */
+export const SUBSCRIBE_URL = 'https://metabolix.ca/billing/?apps=cytoscope';
+
+/** Status of a refusal for lack of a subscription, from the server or from the gate before it. */
+const PAYMENT_REQUIRED_STATUS = 402;
 
 /** Translated explanation of each category of failure, as in the desktop application. */
 const EXPLANATIONS: Record<ErrorKind, (m: Messages) => string> = {
@@ -59,7 +67,11 @@ export function fromError(e: unknown): StatusMessage {
   if (e instanceof ApiError && e.status === 0) {
     return failure((m) => m.error.server);
   }
-  const explain = explanationOf(e instanceof ApiError ? e.kind : null);
+  const unpaid = e instanceof ApiError && e.status === PAYMENT_REQUIRED_STATUS;
+  // The gate answers without a kind.
+  const kind = e instanceof ApiError ? (e.kind ?? (unpaid ? 'PAYMENT_REQUIRED' : null)) : null;
+  const explain = explanationOf(kind);
   const detail = e instanceof Error ? e.message : String(e);
-  return failure((m) => (detail ? m.status.errorDetail(explain(m), detail) : explain(m)));
+  const message = failure((m) => (detail ? m.status.errorDetail(explain(m), detail) : explain(m)));
+  return unpaid ? { ...message, subscribe: true } : message;
 }
