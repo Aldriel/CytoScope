@@ -209,7 +209,8 @@ npm run test:e2e:local           # tests fonctionnels Playwright (API et "npm ru
 
 JaCoCo fait échouer le build si la couverture d'un module Java passe sous **95 % des lignes** et
 **90 % des branches** ; Vitest applique les mêmes seuils au client web. Une vérification
-quotidienne (`.github/workflows/monitor.yml`) rejoue les tests fonctionnels sur le site en ligne.
+quotidienne (`.github/workflows/monitor.yml`) contrôle le site en ligne de l'extérieur : son serveur
+répond, et le verrou Metabolix n'ouvre l'application qu'à un compte.
 
 ## API REST
 

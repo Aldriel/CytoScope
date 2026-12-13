@@ -1,6 +1,8 @@
-# Tests the deployed web application every day, like a visitor, so that a breakage (a stopped
-# server, an expired certificate) is found before a visitor finds it. GitHub emails the owner of
-# the repository when a scheduled run fails.
+# Checks the deployed web application every day, so that a breakage (a stopped server, an expired
+# certificate, a gate that no longer answers or no longer locks the application) is found before
+# a visitor finds it. The application opens only for a Metabolix account, so the check stops at
+# its door: .github/production-monitor.sh says what it looks at. GitHub emails the owner of the
+# repository when a scheduled run fails.
 name: Production monitor
 
 on:
@@ -12,21 +14,6 @@ jobs:
   production:
     name: cytoscope.maximeethier.com
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-report
-          path: web/playwright-report/
+      - run: bash .github/production-monitor.sh cytoscope.maximeethier.com cytoscope
