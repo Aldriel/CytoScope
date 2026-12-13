@@ -763,6 +763,25 @@ class MainWindowTest {
         }
 
         @Test
+        void aPopulationIsRenamedAgainBeforeTheNextPulse() {
+            open("example.CADMIUM");
+            select(GATING);
+            openPopulation("Cells");
+            VBox list = find(GATING, "populationList");
+            // In one task of the JavaFX thread, no pulse takes the focus off the first field
+            // before the second one asks for it.
+            FxThread.run(
+                    () -> {
+                        link("Rename");
+                        commit((TextField) list.lookup(".text-field"), "Live cells");
+                        link("Rename");
+                        assertNotNull(list.lookup(".text-field"), "the second field stays");
+                        commit((TextField) list.lookup(".text-field"), "Viable cells");
+                    });
+            assertEquals(List.of("All events", "Viable cells"), populations());
+        }
+
+        @Test
         @SuppressWarnings("unchecked")
         void tubeAndChoicesFollowTheExperiment() {
             open("example.U87_CELL_CYCLE");

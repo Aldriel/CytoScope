@@ -477,7 +477,9 @@ public final class GatingTabController {
             Controls.onCommit(
                     field,
                     text -> {
-                        if (id.equals(renaming)) {
+                        // A field taken off the list keeps the focus until the next pulse, and
+                        // loses it when a later field of the same population asks for it.
+                        if (id.equals(renaming) && field.getScene() != null) {
                             rename(id, text);
                         }
                     });
