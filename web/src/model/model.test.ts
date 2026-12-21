@@ -53,6 +53,7 @@ describe('axis', () => {
 
   it('copes with flat parts of the table', () => {
     expect(toPosition({ values: [0, 0, 1] }, 0)).toBeCloseTo(0.5);
+    expect(toPosition({ values: [0, 0, 1] }, -1)).toBeCloseTo(0);
   });
 });
 

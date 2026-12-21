@@ -65,6 +65,10 @@ class ExperimentTest {
         assertEquals(90, first.value(Metric.fate(CellFate.LIVE)).orElseThrow(), 1e-9);
         assertTrue(first.value(Metric.population("p9")).isEmpty());
         assertTrue(first.value(Metric.phase(CellCyclePhase.S)).isEmpty());
+        SampleResult noApoptosis = new SampleResult(first.info(), first.eventCount(),
+                first.populations(), null, first.cellCycle(), first.cellCycleIssue());
+        assertTrue(noApoptosis.value(Metric.apoptotic()).isEmpty());
+        assertTrue(noApoptosis.value(Metric.fate(CellFate.LIVE)).isEmpty());
 
         GroupComparison comparison = results.comparison();
         assertNull(results.comparisonIssue());

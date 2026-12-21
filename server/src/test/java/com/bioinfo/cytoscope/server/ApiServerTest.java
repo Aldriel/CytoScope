@@ -82,6 +82,7 @@ class ApiServerTest {
         } finally {
             ephemeral.stop(0);
         }
+        ApiServer.main(new String[] {"0"});
     }
 
     private HttpResponse<String> send(String method, String path, String body) throws Exception {
@@ -197,6 +198,8 @@ class ApiServerTest {
                 400, "INVALID_INPUT");
         assertError(send("GET", "/api/billing/checkout", null), 405, "INVALID_INPUT");
         assertError(send("POST", "/api/billing/stripe/other", "{}"), 404, "NOT_FOUND");
+        assertError(send("POST", "/api/billing/stripe/webhook", "x".repeat(2 * 1024 * 1024 + 1)),
+                413, "TOO_LARGE");
         assertTrue(ok(stripe(WEBHOOK_SECRET,
                 "{\"id\":\"evt_api_2\",\"type\":\"invoice.paid\",\"data\":{\"object\":{"
                         + "\"subscription\":\"sub_1\",\"customer\":\"cus_1\","
@@ -239,6 +242,8 @@ class ApiServerTest {
     void loadsFilesIntoAnEmptyWorkspace() throws Exception {
         JsonNode created = ok(send("POST", "/api/workspaces", "{\"language\":\"fr-CA\"}"));
         String id = created.get("id").asText();
+        assertEquals(id, ok(send("GET", "/api/workspaces/" + id, null)).get("id").asText());
+        assertError(send("PUT", "/api/workspaces/" + id, "{}"), 405, "INVALID_INPUT");
         assertEquals(32, id.length());
         assertEquals("fr", created.get("language").asText());
         assertEquals(30, created.get("timeToLiveMinutes").asInt());
@@ -308,6 +313,9 @@ class ApiServerTest {
         assertError(send("POST", "/api/workspaces/" + id + "/report",
                 "{\"timeZone\":\"Mars/Olympus\"}"), 400, "INVALID_INPUT");
 
+        HttpResponse<byte[]> all = sendForBytes("GET", "/api/workspaces/" + id
+                + "/samples/s1/fcs", null);
+        assertEquals(200, all.statusCode());
         HttpResponse<byte[]> fcs = sendForBytes("GET", "/api/workspaces/" + id
                 + "/samples/s1/fcs?population=p1", null);
         assertEquals(200, fcs.statusCode());

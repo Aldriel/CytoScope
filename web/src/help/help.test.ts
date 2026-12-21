@@ -29,7 +29,11 @@ Une **tolérance** de 2 points, voir \`PEPTIDE\` ou [IMGT](https://www.imgt.org)
 
 | Élément | Description |
 |---|---|
-| Seuil | Écart maximal |
+| Seuil | Écart maximal
+| Court |
+
+- dernier
+  suite
 
 # Second chapter
 
@@ -55,8 +59,25 @@ describe('helpDocument', () => {
       'heading',
       'image',
       'table',
+      'list',
     ]);
     expect(sections[1].blocks).toEqual([{ kind: 'code', text: '{ "id": 1 }' }]);
+    const continued = parseGuide(`<!-- section: intro -->
+# Title
+
+First line
+second line
+# Next
+`);
+    expect(continued[0].blocks[0]).toEqual({
+      kind: 'paragraph',
+      spans: [{ text: 'First line second line', style: 'PLAIN' }],
+    });
+    expect(parseGuide('# End\n\n- last')[0].blocks.at(-1)).toEqual({
+      kind: 'list',
+      numbered: false,
+      items: [[{ text: 'last', style: 'PLAIN' }]],
+    });
   });
 
   it('reads the inline styles', () => {

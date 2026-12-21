@@ -113,5 +113,9 @@ class ChartsTest {
             flat.add(new DoseResponse.Point("f", dose, 1 + dose * 1e-3));
         }
         assertDrawn(Charts.doseResponse("Flat", DoseResponse.of(flat), "µM", "%"));
+        List<DoseResponse.Point> withMissing = new ArrayList<>(flat);
+        withMissing.add(new DoseResponse.Point("nan", Double.NaN, 1));
+        withMissing.add(new DoseResponse.Point("gap", 6, Double.NaN));
+        assertEquals(5, DoseResponse.of(withMissing).points().size());
     }
 }

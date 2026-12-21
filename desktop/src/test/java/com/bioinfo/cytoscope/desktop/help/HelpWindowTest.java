@@ -227,6 +227,16 @@ code line
         assertNotNull(box.lookup(".help-table-cell-alt"));
         Node code = box.lookup(".help-code");
         assertFalse(code.getStyleClass().contains(HelpRenderer.HIGHLIGHT));
+        VBox highlighted =
+                FxThread.call(
+                        () ->
+                                new HelpRenderer(
+                                                List.of("code"),
+                                                new SimpleDoubleProperty(600),
+                                                u -> {})
+                                        .render(section));
+        assertTrue(
+                highlighted.lookup(".help-code").getStyleClass().contains(HelpRenderer.HIGHLIGHT));
         assertTrue(box.lookupAll(".help-list-marker").size() == 2);
         assertTrue(box.lookupAll(".image-view").stream().noneMatch(ImageView.class::isInstance));
     }

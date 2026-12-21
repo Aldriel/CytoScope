@@ -233,6 +233,14 @@ class FcsReaderTest {
     }
 
     @Test
+    void lastKeywordWithoutATrailingDelimiter() {
+        byte[] text = "/$P1N/FSC-A/$P1S/Forward".getBytes(StandardCharsets.US_ASCII);
+        byte[] bytes = new byte[58 + text.length];
+        System.arraycopy(text, 0, bytes, 58, text.length);
+        assertEquals("Forward", FcsReader.parseText(bytes, 58, bytes.length - 1).get("$P1S"));
+    }
+
+    @Test
     void headerWithBlankOffsetsUsesText() {
         byte[] bytes = new FcsBytes().keyword("$PAR", "1").keyword("$TOT", "1")
                 .keyword("$DATATYPE", "F").keyword("$P1N", "A").dataOffsetsInTextOnly()

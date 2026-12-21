@@ -142,9 +142,31 @@ class ReportTest {
         String noComparison = text(out.toByteArray(), new int[1]);
         assertFalse(noComparison.contains(flat(texts.get("section.comparison"))));
 
+        Experiment many = Experiment.empty("All").withGating(Tubes.gating())
+                .withApoptosis(Tubes.apoptosis());
+        InMemorySampleStore manyStore = new InMemorySampleStore();
+        for (int i = 0; i < 9; i++) {
+            String id = "g" + i;
+            manyStore.put(id, Tubes.tube(id, 10 + i, Map.of()));
+            many = many.withSample(new SampleInfo(id, id, SampleRole.SAMPLE, "G" + i, i, ""));
+        }
+        ExperimentResults manyResults = service.analyze(manyStore, many);
+        Experiment drawnExperiment = many;
+        List<Figure> groupFigures = ReportFigures.of(drawnExperiment, manyResults,
+                id -> service.gate(manyStore, drawnExperiment, id), texts);
+        assertTrue(groupFigures.size() < 1 + 9, "at most eight groups are drawn");
+
         Experiment controlsOnly = Experiment.empty("All").withSample(experiment.samples().get(2));
         assertTrue(ReportFigures.of(controlsOnly, service.analyze(store, controlsOnly),
                 id -> service.gate(store, controlsOnly, id), texts).isEmpty());
+
+        Experiment ungrouped = experiment
+                .withSampleChanged("a", s -> s.withGroup(""))
+                .withSampleChanged("b", s -> s.withGroup(""));
+        String ungroupedText = text(new PdfReportWriter().toBytes(
+                CytoReport.builder(ungrouped, service.analyze(store, ungrouped)).build()),
+                new int[1]);
+        assertTrue(ungroupedText.contains("–"));
     }
 
     @Test

@@ -1,8 +1,10 @@
 package com.bioinfo.cytoscope.server.billing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -29,5 +31,17 @@ class CreditBookPersistenceTest {
         assertEquals("individual", again.plan());
         assertEquals(1, reloaded.size());
         assertEquals(store, reloaded.store().orElseThrow());
+    }
+
+    @Test
+    void refusesACorruptOrUnwritableStore() throws Exception {
+        Path corrupt = temp.resolve("bad.json");
+        Files.writeString(corrupt, "not json");
+        assertThrows(UncheckedIOException.class, () -> new CreditBook(corrupt));
+
+        Path blocked = temp.resolve("blocked");
+        Files.writeString(blocked, "a file, not a directory");
+        CreditBook unwritable = new CreditBook(blocked.resolve("credits.json"));
+        assertThrows(UncheckedIOException.class, () -> unwritable.createPending("a@b.c"));
     }
 }

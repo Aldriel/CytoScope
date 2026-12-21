@@ -76,6 +76,9 @@ class GatingTest {
         assertEquals("Lymphocytes", renamed.find("p1").orElseThrow().name());
         GatingTree removed = tree.remove("p1");
         assertTrue(removed.find("p3").isEmpty());
+        GatingTree withoutGrandchild = tree.remove("p3");
+        assertTrue(withoutGrandchild.find("p3").isEmpty());
+        assertTrue(withoutGrandchild.find("p2").isPresent());
         assertEquals("p6", removed.nextId());
         assertThrows(IllegalArgumentException.class, () -> tree.remove("all"));
         assertThrows(IllegalArgumentException.class, () -> tree.remove("p42"));
@@ -95,7 +98,9 @@ class GatingTest {
     void movingOneQuadrantMovesItsSiblings() {
         GatingTree tree = tree();
         QuadrantGate old = (QuadrantGate) tree.find("p4").orElseThrow().gate();
-        GatingTree moved = tree.moveGate("p4", old.withThresholds(550, 750));
+        GatingTree withOther = tree.add("p1", "Other",
+                new RectangleGate("FSC-A", "PI-A", 0, 10, 0, 10));
+        GatingTree moved = withOther.moveGate("p4", old.withThresholds(550, 750));
         for (String id : List.of("p2", "p3", "p4", "p5")) {
             QuadrantGate gate = (QuadrantGate) moved.find(id).orElseThrow().gate();
             assertEquals(550, gate.xThreshold());

@@ -188,6 +188,9 @@ class StatisticsTest {
         FourParameterLogistic flat = FourParameterLogistic.fit(new double[] {1, 2, 3, 4, 5},
                 new double[] {2, 2, 2, 2, 2});
         assertEquals(1, flat.rSquared());
+        assertThrows(IllegalArgumentException.class, () -> FourParameterLogistic.fit(
+                new double[] {1, 2, 3, 4, 5},
+                new double[] {Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN}));
     }
 
     @Test

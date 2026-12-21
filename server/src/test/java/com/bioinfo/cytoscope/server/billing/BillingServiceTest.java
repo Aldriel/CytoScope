@@ -111,6 +111,11 @@ class BillingServiceTest {
                 "{\"id\":\"evt_4\",\"type\":\"invoice.paid\",\"data\":{\"object\":{"
                         + "\"lines\":{\"data\":[{\"price\":{\"id\":\"price_x\","
                         + "\"metadata\":{}}}]}}}}").get("ignored"));
+        assertEquals("invoice.paid-without-credits", deliver(billing,
+                "{\"id\":\"evt_4b\",\"type\":\"invoice.paid\",\"data\":{\"object\":{"
+                        + "\"lines\":{\"data\":[{\"price\":{\"id\":\"price_x\","
+                        + "\"metadata\":{\"credits_monthly\":\"nope\"}}}]}}}}")
+                .get("ignored"));
 
         deliver(billing, """
                 {"id":"evt_5","type":"customer.subscription.deleted",
@@ -300,6 +305,14 @@ class BillingServiceTest {
                         + "\"lines\":{\"data\":[{\"price\":{\"id\":\"price_x\"}}]}}}}");
         assertEquals(true, invoiceNew.get("renewed"));
         assertEquals(500, billing.balance(invoiceNew.get("accessCode").toString()).credits());
+
+        Map<String, Object> unnamed = deliver(billing,
+                "{\"id\":\"evt_4c\",\"type\":\"invoice.paid\",\"data\":{\"object\":{"
+                        + "\"customer_email\":\"fresh@lab.com\","
+                        + "\"lines\":{\"data\":[{\"price\":{\"id\":\"price_x\","
+                        + "\"metadata\":{\"credits_monthly\":\"500\"}}}]}}}}");
+        assertEquals(true, unnamed.get("renewed"));
+        assertEquals(500, billing.balance(unnamed.get("accessCode").toString()).credits());
     }
 
     @Test
