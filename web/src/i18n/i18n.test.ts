@@ -62,10 +62,16 @@ describe('i18n', () => {
     expect(en.status.loaded(3)).toBe('3 files read.');
     expect(fr.status.loaded(1)).toBe('1 fichier lu.');
     expect(fr.tubes.summary(2, 1)).toBe('2 tubes, 1 groupe');
+    expect(en.results.ernest.left(90)).toBe('1 min');
+    expect(fr.results.ernest.left(90)).toBe('1 min');
+    expect(en.results.ernest.left(9)).toBe('0:09');
     expect(en.percent(2.06)).toBe('2.1%');
     expect(fr.percent(2.06)).toMatch(/^2,1\s?%$/);
     expect(en.percent(null)).toBe('—');
     expect(en.number(null)).toBe('—');
+    expect(fr.percent(null)).toBe('—');
+    expect(fr.number(null)).toBe('—');
+    expect(fr.gating.plotLabel('FITC-A', null)).toBe('Histogramme de FITC-A');
     expect(en.number(8.084)).toBe('8.08');
     expect(en.pValue(0.0004)).toBe('< 0.001');
     expect(fr.pValue(0.0123)).toBe('= 0,012');

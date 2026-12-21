@@ -35,6 +35,7 @@ Paste the **heavy** chain, *then* the \`light\` one; see [IMGT](https://www.imgt
 | Format | File | Columns of a long description that never fits on a single line of the table |
 |---|---|---|
 | MaxQuant | evidence.txt | Sequence, Experiment, Intensity |
+| R |
 
 \`\`\`
 Sequence,Sample,Intensity

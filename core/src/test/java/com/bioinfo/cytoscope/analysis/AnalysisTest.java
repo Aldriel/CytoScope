@@ -90,6 +90,28 @@ class AnalysisTest {
                 new double[4], new int[4]));
         CellCycleResult empty = new CellCycleResult("t", 1, 2, 3, new double[4], new int[5]);
         assertTrue(Double.isNaN(empty.percent(CellCyclePhase.S)));
+        CellCycleResult same = new CellCycleResult("t", 1, 2, 3, new double[4], new int[5]);
+        assertEquals(empty, same);
+        assertNotEquals(empty, new CellCycleResult("u", 1, 2, 3, new double[4], new int[5]));
+        assertNotEquals(empty, new CellCycleResult("t", 9, 2, 3, new double[4], new int[5]));
+        assertNotEquals(empty, new CellCycleResult("t", 1, 9, 3, new double[4], new int[5]));
+        assertNotEquals(empty, new CellCycleResult("t", 1, 2, 9, new double[4], new int[5]));
+        assertNotEquals(empty, new CellCycleResult("t", 1, 2, 3, new double[] {0, 0, 0, 1},
+                new int[5]));
+        assertNotEquals(empty, new CellCycleResult("t", 1, 2, 3, new double[4],
+                new int[] {1, 0, 0, 0, 0}));
+    }
+
+    @Test
+    void widensTheBoundsWhenThePeaksOverlap() {
+        double[] wide = new double[8_000];
+        Random random = new Random(9);
+        for (int i = 0; i < wide.length; i++) {
+            wide[i] = 50_000 + random.nextGaussian() * 18_000;
+        }
+        CellCycleResult r = CellCycleAnalysis.analyze("t", wide, RANGE);
+        assertTrue(r.bounds()[2] >= r.bounds()[1]);
+        assertTrue(r.g1Cv() > 10);
     }
 
     @Test

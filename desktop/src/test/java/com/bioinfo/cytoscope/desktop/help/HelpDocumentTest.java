@@ -124,6 +124,16 @@ Tolérance et précision.
         assertEquals("# Name\n1 Peptide\n2 Spectres", table.plainText());
 
         assertEquals("{ \"id\": 1 }", assertInstanceOf(Block.Code.class, blocks.get(8)).text());
+        HelpDocument multiline = HelpDocument.parse(
+                "<!-- section: code -->\n# Code\n\n```\nline one\nline two\n```\n");
+        assertEquals("line one\nline two",
+                assertInstanceOf(Block.Code.class, multiline.sections().getFirst().blocks()
+                        .getFirst()).text());
+    }
+
+    @Test
+    void missingGuide() {
+        assertThrows(IllegalStateException.class, () -> HelpDocument.load(Locale.GERMAN));
     }
 
     @Test

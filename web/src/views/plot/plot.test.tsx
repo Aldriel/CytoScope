@@ -66,6 +66,7 @@ describe('geometry', () => {
     expect(pixels[7]).toBe(0);
     expect(pixels[15]).toBe(255);
     expect(densityPixels({ bins: 1, counts: [0], max: 0 })[3]).toBe(0);
+    expect(densityPixels({ bins: 1, counts: [1], max: 0 })[3]).toBe(255);
   });
 
   it('draws a histogram as steps', () => {
@@ -143,7 +144,10 @@ describe('FlowPlot', () => {
 
   it('draws a rectangle by dragging', () => {
     const { svg, at, onCreate } = draw('rectangle');
+    const capture = vi.fn();
+    Object.defineProperty(svg, 'setPointerCapture', { value: capture });
     fireEvent.pointerDown(svg, at(200, 800));
+    expect(capture).toHaveBeenCalled();
     fireEvent.pointerMove(svg, at(600, 400));
     expect(svg.querySelector('rect.draft')).not.toBeNull();
     fireEvent.pointerUp(svg);
@@ -169,6 +173,7 @@ describe('FlowPlot', () => {
   it('draws a polygon closed on its first vertex or by a double-click', () => {
     const { svg, at, onCreate } = draw('polygon');
     fireEvent.pointerDown(svg, at(100, 100));
+    expect(svg.querySelector('polyline.draft')).not.toBeNull();
     fireEvent.pointerDown(svg, at(100, 100));
     fireEvent.pointerDown(svg, at(500, 100));
     fireEvent.pointerMove(svg, at(400, 400));
@@ -228,10 +233,29 @@ describe('FlowPlot', () => {
   });
 
   it('cannot draw two-channel gates on a histogram', () => {
+    const polygon: Gate = {
+      type: 'polygon',
+      xChannel: 'PI-A',
+      yChannel: 'SSC-A',
+      xs: [1, 2, 3],
+      ys: [1, 5, 1],
+    };
+    const quadrant: Gate = {
+      type: 'quadrant',
+      xChannel: 'PI-A',
+      yChannel: 'SSC-A',
+      xThreshold: 200,
+      yThreshold: 200,
+      quadrant: 'POSITIVE_POSITIVE',
+    };
     for (const tool of ['rectangle', 'polygon', 'quadrant'] as const) {
       const { svg, at, onCreate, view } = draw(
         tool,
-        [{ id: 'p1', name: 'Cells', gate: RECT }],
+        [
+          { id: 'p1', name: 'Cells', gate: RECT },
+          { id: 'p2', name: 'Poly', gate: polygon },
+          { id: 'p4', name: 'Quad', gate: quadrant },
+        ],
         true,
       );
       fireEvent.pointerDown(svg, at(100, 100));

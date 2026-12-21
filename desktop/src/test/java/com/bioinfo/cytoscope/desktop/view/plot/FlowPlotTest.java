@@ -164,6 +164,38 @@ class FlowPlotTest {
     }
 
     @Test
+    void defaultHandlersIgnoreADrawnGate() {
+        FlowPlot bare = FxThread.call(FlowPlot::new);
+        FxThread.run(
+                () -> {
+                    bare.setPlot(dotPlot());
+                    bare.setTool(PlotTool.RECTANGLE);
+                });
+        FxThread.run(
+                () -> {
+                    Event.fireEvent(
+                            bare,
+                            new MouseEvent(
+                                    MouseEvent.MOUSE_PRESSED, 100, 100, 100, 100,
+                                    MouseButton.PRIMARY, 1, false, false, false, false, true,
+                                    false, false, false, false, false, null));
+                    Event.fireEvent(
+                            bare,
+                            new MouseEvent(
+                                    MouseEvent.MOUSE_DRAGGED, 180, 180, 180, 180,
+                                    MouseButton.PRIMARY, 1, false, false, false, false, true,
+                                    false, false, false, false, false, null));
+                    Event.fireEvent(
+                            bare,
+                            new MouseEvent(
+                                    MouseEvent.MOUSE_RELEASED, 180, 180, 180, 180,
+                                    MouseButton.PRIMARY, 1, false, false, false, false, true,
+                                    false, false, false, false, false, null));
+                });
+        assertTrue(created.isEmpty());
+    }
+
+    @Test
     void anEmptyPlotIgnoresTheMouse() {
         assertNull(FxThread.call(plot::plot));
         click(150, 150);
@@ -182,7 +214,9 @@ class FlowPlotTest {
         assertTrue(created.isEmpty(), "a click draws nothing");
 
         mouse(MouseEvent.MOUSE_PRESSED, 300, 100, MouseButton.PRIMARY, 1);
+        mouse(MouseEvent.MOUSE_DRAGGED, 301, 100, MouseButton.PRIMARY, 1);
         mouse(MouseEvent.MOUSE_DRAGGED, 200, 200, MouseButton.PRIMARY, 1);
+        mouse(MouseEvent.MOUSE_DRAGGED, 201, 200, MouseButton.PRIMARY, 1);
         assertTrue(FxThread.call(plot::drawing));
         mouse(MouseEvent.MOUSE_RELEASED, 100, 250, MouseButton.PRIMARY, 1);
 

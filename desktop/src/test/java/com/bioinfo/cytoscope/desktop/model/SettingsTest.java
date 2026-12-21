@@ -96,6 +96,7 @@ class SettingsTest {
         assertEquals(Locale.FRENCH, reloaded.i18n().locale());
         assertEquals(UserPreferences.MAX_FONT_SIZE, reloaded.fontSize());
         assertTrue(UiSettings.PRESET_FONT_SIZES.contains(UserPreferences.DEFAULT_FONT_SIZE));
+        assertEquals(prefs, settings.preferences());
     }
 
     @Test

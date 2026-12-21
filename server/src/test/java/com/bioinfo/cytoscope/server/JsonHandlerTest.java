@@ -9,8 +9,14 @@ import com.bioinfo.cytoscope.server.JsonHandler.Failure;
 import com.bioinfo.cytoscope.server.JsonHandler.Kind;
 import com.bioinfo.cytoscope.server.workspace.CapacityException;
 import com.bioinfo.cytoscope.server.workspace.WorkspaceGoneException;
+import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -66,6 +72,42 @@ class JsonHandlerTest {
                 Map.of("stripe-signature", "t=1,v1=ab"), new ByteArrayInputStream(new byte[0]));
         assertEquals("t=1,v1=ab", signed.header("Stripe-Signature"));
         assertEquals("", signed.header("Content-Type"));
+    }
+
+    @Test
+    void answersUnexpectedFailuresAndMissingMessages() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/boom", new JsonHandler("/boom") {
+            @Override
+            protected Object handle(Request request) {
+                throw new IllegalStateException();
+            }
+        });
+        server.createContext("/blank", new JsonHandler("/blank") {
+            @Override
+            protected Object handle(Request request) {
+                throw new HttpError(400, null);
+            }
+        });
+        server.start();
+        try {
+            HttpClient client = HttpClient.newHttpClient();
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            HttpResponse<String> boom = client.send(
+                    HttpRequest.newBuilder(URI.create(base + "/boom")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(500, boom.statusCode());
+            assertEquals("Internal server error",
+                    Json.mapper().readTree(boom.body()).get("error").asText());
+            HttpResponse<String> blank = client.send(
+                    HttpRequest.newBuilder(URI.create(base + "/blank")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, blank.statusCode());
+            assertEquals("Unknown error",
+                    Json.mapper().readTree(blank.body()).get("error").asText());
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

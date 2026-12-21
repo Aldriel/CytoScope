@@ -24,6 +24,9 @@ import com.bioinfo.cytoscope.experiment.CompensationSource;
 import com.bioinfo.cytoscope.experiment.Experiment;
 import com.bioinfo.cytoscope.experiment.SampleInfo;
 import com.bioinfo.cytoscope.experiment.SampleRole;
+import com.bioinfo.cytoscope.fcs.Channel;
+import com.bioinfo.cytoscope.fcs.FcsSample;
+import com.bioinfo.cytoscope.fcs.FcsWriter;
 import com.bioinfo.cytoscope.gating.IntervalGate;
 import com.bioinfo.cytoscope.gating.Population;
 import com.bioinfo.cytoscope.gating.RectangleGate;
@@ -1183,6 +1186,145 @@ class MainWindowTest {
                             scene.getAccelerators()
                                     .get(new KeyCodeCombination(key, KeyCombination.SHORTCUT_DOWN))
                                     .run());
+        }
+    }
+
+    @Nested
+    class RemainingPaths {
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void scatterlessFileChoosesTheFirstChannels() throws Exception {
+            FcsSample sample =
+                    new FcsSample(
+                            "tube",
+                            java.util.Map.of(),
+                            java.util.List.of(
+                                    new Channel("FL1-A", "", 1000),
+                                    new Channel("FL2-A", "", 1000)),
+                            new float[][] {{10, 20, 30}, {40, 50, 60}});
+            Path fcs = dir.resolve("fl.fcs");
+            Files.write(fcs, FcsWriter.write(sample));
+            files.fcs = List.of(fcs);
+            click(TUBES, en.get("tubes.open"));
+            select(GATING);
+            FlowPlot plot = find(GATING, "plot");
+            assertEquals("FL1-A", FxThread.call(() -> plot.plot().x().name()));
+            assertEquals("FL2-A", FxThread.call(() -> plot.plot().y().name()));
+        }
+
+        @Test
+        void frenchExampleAndEditedCompensation() {
+            menu("Français");
+            click(TUBES, Messages.forLocale(Locale.FRENCH).get("example.CADMIUM"));
+            ComboBox<CompensationSource> source = find(COMPENSATION, "sourceBox");
+            choose(source, CompensationSource.EDITED);
+            assertEquals(CompensationSource.EDITED, experiment().compensation());
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void analysisChannelsAndMissingResults() {
+            open("example.CADMIUM");
+            select(ANALYSES);
+            ComboBox<String> annexin = find(ANALYSES, "annexinBox");
+            choose(annexin, "SSC-A");
+            select(RESULTS);
+            TableView<?> tubes = find(RESULTS, "tubeTable");
+            assertEquals(24, FxThread.call(() -> tubes.getItems().size()));
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void analysisChannelsCellCycleGapsAndFrenchPaper() {
+            open("example.U87_CELL_CYCLE");
+            select(ANALYSES);
+            choose(find(ANALYSES, "dnaBox"), "FITC-A");
+            select(TUBES);
+            List<Node> row = tubeRow(1);
+            choose((ComboBox<SampleRole>) row.get(2), SampleRole.UNSTAINED);
+            select(RESULTS);
+            TableView<?> tubes = find(RESULTS, "tubeTable");
+            layout();
+            assertTrue(
+                    FxThread.call(
+                            () ->
+                                    tubes.lookupAll(".table-cell").stream()
+                                            .map(c -> ((Labeled) c).getText())
+                                            .anyMatch(Texts.DASH::equals)));
+
+            open("example.CADMIUM");
+            select(ANALYSES);
+            choose((ComboBox<String>) find(ANALYSES, "annexinBox"), "SSC-A");
+            choose((ComboBox<String>) find(ANALYSES, "piBox"), "FITC-A");
+            assertEquals("FITC-A", experiment().apoptosis().piChannel());
+
+            select(GATING);
+            VBox populations = find(GATING, "populationList");
+            FxThread.run(
+                    () ->
+                            populations.lookupAll(".population").stream()
+                                    .map(ButtonBase.class::cast)
+                                    .filter(b -> b.getText().equals("Cells"))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .fire());
+            String cells =
+                    experiment().gating().root().flatten().stream()
+                            .filter(p -> p.name().equals("Cells"))
+                            .findFirst()
+                            .orElseThrow()
+                            .id();
+            FxThread.run(() -> model.update(e -> e.withGating(e.gating().remove(cells))));
+            assertTrue(text(GATING, "plotCaption").startsWith("All events"));
+            assertNull(experiment().apoptosis());
+
+            select(REPORT);
+            FxThread.run(
+                    () -> {
+                        MainWindowTest.this
+                                .<ComboBox<Locale>>find(REPORT, "languageBox")
+                                .setValue(Locale.FRENCH);
+                        MainWindowTest.this
+                                .<ComboBox<ReportTabController.Paper>>find(REPORT, "paperBox")
+                                .setValue(ReportTabController.Paper.A4);
+                    });
+            assertEquals(Locale.FRENCH, FxThread.call(
+                    () -> MainWindowTest.this.<ComboBox<Locale>>find(REPORT, "languageBox")
+                            .getValue()));
+        }
+
+        @Test
+        void helpDialogsClose() throws Exception {
+            Thread closer =
+                    new Thread(
+                            () -> {
+                                try {
+                                    while (!Thread.currentThread().isInterrupted()) {
+                                        Thread.sleep(50);
+                                        javafx.application.Platform.runLater(
+                                                () -> {
+                                                    for (Window window :
+                                                            List.copyOf(Window.getWindows())) {
+                                                        if (window.isShowing()
+                                                                && window != stage) {
+                                                            window.hide();
+                                                        }
+                                                    }
+                                                });
+                                    }
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                }
+                            });
+            closer.start();
+            try {
+                menu(en.get("menu.help.shortcuts"));
+                menu(en.get("menu.help.about"));
+            } finally {
+                closer.interrupt();
+                closer.join();
+            }
         }
     }
 }

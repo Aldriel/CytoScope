@@ -215,6 +215,11 @@ describe('Gating tab', () => {
     const tree = screen.getByRole('tree');
     expect(await within(tree).findByText('10,000')).toBeTruthy();
     expect(within(tree).getByText('90.0%')).toBeTruthy();
+    await user.click(within(tree).getByRole('button', { name: /Cells/ }));
+    await waitFor(() =>
+      expect(within(tree).getByRole('treeitem', { selected: true }).textContent).toContain('Cells'),
+    );
+    await user.click(within(tree).getByRole('button', { name: /All events/ }));
     const svg = await screen.findByRole('application', { name: 'SSC-A versus FSC-A' });
 
     await user.click(screen.getByRole('button', { name: 'Rectangle' }));
@@ -300,6 +305,7 @@ describe('Gating tab', () => {
       ),
     );
     expect(screen.getByRole('button', { name: 'Interval' })).toHaveProperty('disabled', true);
+    await user.click(screen.getByRole('button', { name: 'Rectangle' }));
     await user.selectOptions(screen.getByLabelText('Y axis'), '');
     const histogram = await screen.findByRole('application', {
       name: 'Histogram of FITC-A (Annexin V)',
@@ -307,6 +313,9 @@ describe('Gating tab', () => {
     expect(screen.getByRole('button', { name: 'Rectangle' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Rectangle' }).title).toBe(
       'This tool is drawn on a dot plot: choose a Y axis.',
+    );
+    expect(screen.getByRole('application', { name: 'Histogram of FITC-A (Annexin V)' })).toBe(
+      histogram,
     );
     await user.click(screen.getByRole('button', { name: 'Interval' }));
     fireEvent.pointerDown(histogram, at(100, 500));
@@ -385,6 +394,9 @@ describe('Analyses tab', () => {
     await openExample('Analyses');
     await user.click(screen.getByRole('checkbox', { name: 'Cell cycle' }));
     expect(lastSaved().cellCycle).toEqual({ parentId: 'p1', dnaChannel: 'PI-A' });
+    await user.click(screen.getByRole('checkbox', { name: 'Cell cycle' }));
+    expect(lastSaved().cellCycle).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Cell cycle' }));
     const histogram = await screen.findByRole('application', { name: 'Cell cycle' });
     await waitFor(() => expect(screen.getByText('G0/G1 60.0%', { selector: 'text' })).toBeTruthy());
     fireEvent.pointerDown(histogram.querySelector('[data-gate-id="phase-S"] rect')!, at(300, 500));
@@ -466,7 +478,7 @@ describe('Results tab', () => {
       Promise.resolve({
         ...results(),
         comparison: null,
-        comparisonIssue: 'TOO_FEW_GROUPS' as const,
+        comparisonIssue: null,
         doseResponse: null,
         doseResponseIssue: null,
         samples: results().samples.map((s) => ({ ...s, apoptosis: null })),
@@ -474,7 +486,7 @@ describe('Results tab', () => {
     );
     await openExample('Results');
     expect(
-      await screen.findByText('The groups could not be compared: at least two groups are needed.'),
+      await screen.findByText('The groups could not be compared: no value to compare is chosen.'),
     ).toBeTruthy();
     expect(
       screen.getByText(
@@ -614,6 +626,19 @@ describe('Application', () => {
       '_blank',
       'noopener,noreferrer',
     );
+  });
+
+  it('ignores an empty file choice and an unknown example name', async () => {
+    api.examples = vi.fn(() =>
+      Promise.resolve({
+        examples: [{ folder: 'other-set', simulated: false, tubes: 1 }],
+        attribution: '',
+      }),
+    );
+    renderApp();
+    expect(await screen.findByRole('button', { name: 'other-set' })).toBeTruthy();
+    fireEvent.change(screen.getByTestId('file-input'), { target: { files: null } });
+    expect(api.createWorkspace).not.toHaveBeenCalled();
   });
 
   it('tells when the server has forgotten the files', async () => {
